@@ -2,7 +2,8 @@
   <div class="emt-detail" :aria-label="$translate('EMT_DETAIL')">
     <div class="emt-detail__body">
       <div class="col-100 form-horizontal">
-        <h5 class="px-6 window-title">{{ $translate('EMT_DETAIL') }} {{ error?.ErrorNumber ?? '' }}</h5>
+        <!-- The reporter's view carries no numbers and codes: the name of the problem is the title. -->
+        <h5 class="px-6 window-title">{{ readOnly ? (error?.CodeTitle ?? '') : `${$translate('EMT_DETAIL')} ${error?.ErrorNumber ?? ''}` }}</h5>
         <div class="title pb-05"></div>
       </div>
 
@@ -11,69 +12,50 @@
           <dl class="emt-facts">
             <dt>{{ $translate('EMT_COL_STATUS') }}</dt>
             <dd><StatusTag :status="error.Status" :label="$translate('EMT_STATUS_' + error.Status)" /></dd>
-            <dt>{{ $translate('EMT_COL_SEVERITY') }}</dt>
-            <dd>{{ $translate('EMT_SEVERITY_' + error.Severity) }}</dd>
-            <dt>{{ $translate('EMT_COL_ERROR_CODE') }}</dt>
-            <dd>{{ error.ErrorCode }} - {{ error.CodeTitle }}</dd>
+            <template v-if="!readOnly">
+              <dt>{{ $translate('EMT_COL_SEVERITY') }}</dt>
+              <dd>{{ $translate('EMT_SEVERITY_' + error.Severity) }}</dd>
+              <dt>{{ $translate('EMT_COL_ERROR_CODE') }}</dt>
+              <dd>{{ error.ErrorCode }} - {{ error.CodeTitle }}</dd>
+            </template>
             <template v-if="error.LocationPath">
               <dt>{{ $translate('EMT_COL_LOCATION') }}</dt>
               <dd>{{ error.LocationPath }}</dd>
             </template>
-            <dt>{{ $translate('EMT_COL_REPORTER') }}</dt>
-            <dd>{{ error.ReporterName }}</dd>
+            <template v-if="!readOnly">
+              <dt>{{ $translate('EMT_COL_REPORTER') }}</dt>
+              <dd>{{ error.ReporterName }}</dd>
+            </template>
             <dt>{{ $translate('EMT_COL_ASSIGNEE') }}</dt>
             <dd>{{ error.AssigneeName || '-' }}</dd>
             <dt>{{ $translate('EMT_COL_REPORTED_AT') }}</dt>
             <dd>{{ formatDateTime(error.ReportedAt) }}</dd>
             <dt>{{ $translate('EMT_DESCRIPTION') }}</dt>
-            <dd class="emt-pre">{{ error.Description || '-' }}</dd>
+            <!-- The description of the error code (the catalog, current: a change there shows on every error of the code); the own text of an error of an earlier version comes second. -->
+            <dd class="emt-pre">{{ codeDescription || error.Description || '-' }}</dd>
           </dl>
         </FlexBox>
 
         <FlexBox v-if="hasProcessing" :label="$translate('EMT_SECTION_PROCESSING')" :initial-expanded="true">
           <div class="emt-section">
-            <div v-if="actionButtons.length > 0" class="emt-actions">
-              <FlexButton v-for="action in actionButtons" :key="action" type="Secondary" size="M" :icon="false" :text="$translate('EMT_ACTION_' + action)" :state="busy ? 'Disabled' : 'Default'" :handle-click="() => startAction(action)" />
+            <!--
+              The status follows the ticket soon (ticketing integration, docs/TICKETING-INTEGRATION-PLAN.md): no status buttons, no assignee and no
+              severity here any more. "Create ticket" is the place of that link; it does nothing yet. Cancelling the report stays (the reporter or a manager, while the error is new).
+            -->
+            <div v-if="(showCreateTicket || canCancel) && pendingAction === null" class="emt-actions">
+              <FlexButton v-if="showCreateTicket" type="Primary" size="M" icon-type="icon-plus" :text="$translate('EMT_CREATE_TICKET')" state="Disabled" />
+              <FlexButton v-if="canCancel" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_ACTION_Cancel')" :state="busy ? 'Disabled' : 'Default'" :handle-click="() => startAction('Cancel')" />
             </div>
+            <p v-if="showCreateTicket && pendingAction === null" class="emt-hint">{{ $translate('EMT_CREATE_TICKET_SOON') }}</p>
 
             <div v-if="pendingAction !== null" class="emt-field">
-              <label for="emt-action-text">{{ $translate('EMT_ACTION_TEXT') }} {{ textRequired ? '*' : '' }}</label>
-              <textarea id="emt-action-text" v-model="actionText" rows="3" :aria-invalid="actionTextError !== ''"></textarea>
-              <span v-if="actionTextError !== ''" class="emt-error">{{ actionTextError }}</span>
+              <FieldTextarea v-model="actionText" :label="$translate('EMT_ACTION_TEXT')" :required="textRequired" :error-text="actionTextError" />
               <div class="emt-actions">
-                <FlexButton type="Primary" size="M" :icon="false" :text="$translate('EMT_CONFIRM')" :state="busy ? 'Disabled' : 'Default'" :handle-click="confirmAction" />
-                <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('EMT_CANCEL')" :handle-click="cancelAction" />
+                <FlexButton type="Primary" size="M" icon-type="icon-check" :text="$translate('EMT_CONFIRM')" :state="busy ? 'Disabled' : 'Default'" :handle-click="confirmAction" />
+                <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CANCEL')" :handle-click="cancelAction" />
               </div>
             </div>
 
-            <template v-if="canEdit">
-              <FlexInput
-                control-type="select"
-                :model-value="error.AssigneeUserId ?? ''"
-                :options="assigneeOptions"
-                :label="$translate('EMT_COL_ASSIGNEE')"
-                :disabled="busy || !canAssign"
-                @update:model-value="assign(String($event ?? ''))"
-              />
-
-              <FlexInput
-                control-type="select"
-                :model-value="error.Severity"
-                :options="severityOptions"
-                :label="$translate('EMT_COL_SEVERITY')"
-                :disabled="busy || isFinal"
-                @update:model-value="changeSeverity(String($event ?? '') as Severity)"
-              />
-
-              <!-- @fsdev/input has no multi-line control, so the note stays a textarea. -->
-              <div v-if="!isFinal" class="emt-field">
-                <label for="emt-note">{{ $translate('EMT_NOTE') }}</label>
-                <textarea id="emt-note" v-model="noteText" rows="2"></textarea>
-                <div class="emt-actions">
-                  <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('EMT_ADD_NOTE')" :state="busy || noteText.trim() === '' ? 'Disabled' : 'Default'" :handle-click="addNote" />
-                </div>
-              </div>
-            </template>
           </div>
         </FlexBox>
 
@@ -103,15 +85,15 @@
 import { computed, onMounted, ref, watch, type ComputedRef } from 'vue';
 import { FlexBox } from '@fsdev/box';
 import { FlexButton } from '@fsdev/button';
-import { FlexInput } from '@fsdev/input';
-import { EMT_PERMISSIONS, FINAL_STATUSES, MESSAGE_ID, SEVERITIES, STORE_KEY } from '@/constants';
+import { EMT_PERMISSIONS, FINAL_STATUSES, MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useHasPermission } from '@/composables/useHasAccess';
 import { sendRequest } from '@/utils/requests';
 import { formatDateTime, useTranslate } from '@/utils/format';
-import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetAssignableUsers, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
-import type { AssignableUser, ErrorAction, ErrorEvent, ErrorSummary, Severity } from '@/types';
+import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
+import type { ErrorAction, ErrorEvent, ErrorSummary } from '@/types';
 import StatusTag from './StatusTag.vue';
+import FieldTextarea from './FieldTextarea.vue';
 
 /** Opened as adaptive window from the error list and the report page; the props are the window's Options. */
 const props = withDefaults(
@@ -132,28 +114,25 @@ const { getLastErrorChanged } = mapGetters<{ getLastErrorChanged: ComputedRef<IF
 const error = ref<ErrorSummary>();
 const events = ref<ErrorEvent[]>([]);
 const allowedActions = ref<ErrorAction[]>([]);
-const assignableUsers = ref<AssignableUser[]>([]);
+const codeDescription = ref('');
 
 const busy = ref(false);
 /** Field error under the action text (required for some actions). */
 const actionTextError = ref('');
 const pendingAction = ref<ErrorAction | null>(null);
 const actionText = ref('');
-const noteText = ref('');
 
 const TEXT_REQUIRED: ErrorAction[] = ['Resolve', 'Reopen', 'Reject', 'Cancel'];
 
 const isFinal = computed(() => error.value !== undefined && (FINAL_STATUSES as readonly string[]).includes(error.value.Status));
-const canEdit = computed(() => !props.readOnly && canManage.value && !isFinal.value);
-const canAssign = computed(() => error.value !== undefined && ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS'].includes(error.value.Status));
+/** "Create ticket" for those who handle errors, while the error is open (the reporter's view never shows it). */
+const showCreateTicket = computed(() => !props.readOnly && canManage.value && !isFinal.value);
+/** Cancelling the report: the backend offers it to the reporter and to managers while the error is new. */
+const canCancel = computed(() => allowedActions.value.includes('Cancel'));
 const textRequired = computed(() => pendingAction.value !== null && TEXT_REQUIRED.includes(pendingAction.value));
-const actionButtons = computed(() => allowedActions.value.filter((action) => (props.readOnly ? action === 'Cancel' : true)));
-
-const assigneeOptions = computed(() => [{ value: '', name: translate('EMT_UNASSIGNED') }, ...assignableUsers.value.map((user) => ({ value: user.UserId, name: user.DisplayName }))]);
-const severityOptions = computed(() => SEVERITIES.map((severity) => ({ value: severity, name: translate('EMT_SEVERITY_' + severity) })));
 /** The newest entry first: the history is for looking back, what happened last is what one wants to see. */
 const eventsNewestFirst = computed(() => [...events.value].sort((a, b) => b.At - a.At || b.Seq - a.Seq));
-const hasProcessing = computed(() => actionButtons.value.length > 0 || canEdit.value || pendingAction.value !== null);
+const hasProcessing = computed(() => showCreateTicket.value || canCancel.value || pendingAction.value !== null);
 
 async function load() {
   if (props.errorId === '') {
@@ -164,12 +143,9 @@ async function load() {
     error.value = response.Error;
     events.value = response.Events ?? [];
     allowedActions.value = response.AllowedActions ?? [];
+    codeDescription.value = response.CodeDescription ?? '';
   }
 
-  if (canEdit.value && assignableUsers.value.length === 0) {
-    const users = await sendRequest<IFuncResponseGetAssignableUsers>({ ID: MESSAGE_ID.EMT, funcGetAssignableUsers: '', RequestId: '' });
-    assignableUsers.value = users.Users ?? [];
-  }
 }
 
 /** Applies the shared change response at once, then reloads the detail (timeline, allowed actions); on a version conflict it is only reloaded. */
@@ -232,51 +208,6 @@ async function runAction(action: ErrorAction, text: string) {
   busy.value = false;
   pendingAction.value = null;
   actionText.value = '';
-  await applyChange(response);
-}
-
-async function assign(userId: string) {
-  if (error.value === undefined || busy.value) {
-    return;
-  }
-  busy.value = true;
-  const response = await sendRequest<IFuncResponseChangeError>({
-    ID: MESSAGE_ID.EMT,
-    funcAssignError: '',
-    ErrorId: error.value.ErrorId,
-    AssigneeUserId: userId === '' ? null : userId,
-    ExpectedVersion: error.value.Version,
-  });
-  busy.value = false;
-  await applyChange(response);
-}
-
-async function changeSeverity(severity: Severity) {
-  if (error.value === undefined || busy.value) {
-    return;
-  }
-  busy.value = true;
-  const response = await sendRequest<IFuncResponseChangeError>({
-    ID: MESSAGE_ID.EMT,
-    funcChangeErrorSeverity: '',
-    ErrorId: error.value.ErrorId,
-    Severity: severity,
-    ExpectedVersion: error.value.Version,
-  });
-  busy.value = false;
-  await applyChange(response);
-}
-
-async function addNote() {
-  if (error.value === undefined || busy.value || noteText.value.trim() === '') {
-    return;
-  }
-  busy.value = true;
-  const response = await sendRequest<IFuncResponseChangeError>({ ID: MESSAGE_ID.EMT, funcAddErrorNote: '', ErrorId: error.value.ErrorId, Text: noteText.value.trim() });
-  busy.value = false;
-  if (response.Successful === true) {
-    noteText.value = '';
-  }
   await applyChange(response);
 }
 
@@ -351,6 +282,11 @@ watch(
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0.25rem 0;
+}
+.emt-hint {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--text-placeholder, #6b6b6b);
 }
 .emt-error {
   color: var(--error-color, #c62828);

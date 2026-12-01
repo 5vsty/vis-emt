@@ -14,8 +14,24 @@ export function gridCodes(codes: readonly ErrorCodeOption[]): ErrorCodeOption[] 
 /** Statuses a tile shows. RESOLVED is shown (waiting for the reporter) but it is not "open": tapping the tile again reports a new error. */
 export const TILE_STATUSES = ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED'] as const;
 
-/** The status of the newest shown error per error code (own errors), so that a tile can change its colour with every step of the handling. */
-export function latestStatusByCode(errors: readonly ErrorSummary[], locationId: string | null): Map<string, string> {
+/** What a tile of the operator page can show (module config ReportPage.TileFields); the last three belong to the newest open error of the code. */
+export const TILE_FIELDS = ['Title', 'Code', 'Status', 'ReportedAt', 'ErrorNumber'] as const;
+export type TileField = (typeof TILE_FIELDS)[number];
+export const DEFAULT_TILE_FIELDS: readonly TileField[] = ['Status', 'Title'];
+/** A tile shows at most this many: the title must stay the big thing on it. */
+export const MAX_TILE_FIELDS = 3;
+
+/** The configured fields: known names only, each once, at most three; nothing usable gives the default. */
+export function tileFields(configured: unknown): TileField[] {
+  if (!Array.isArray(configured)) {
+    return [...DEFAULT_TILE_FIELDS];
+  }
+  const fields = configured.filter((field, index): field is TileField => (TILE_FIELDS as readonly unknown[]).includes(field) && configured.indexOf(field) === index);
+  return fields.length === 0 ? [...DEFAULT_TILE_FIELDS] : fields.slice(0, MAX_TILE_FIELDS);
+}
+
+/** The newest shown error per error code (own errors), the one a tile shows. */
+export function latestErrorByCode(errors: readonly ErrorSummary[], locationId: string | null): Map<string, ErrorSummary> {
   const newest = new Map<string, ErrorSummary>();
   for (const error of errors) {
     if (!(TILE_STATUSES as readonly string[]).includes(error.Status) || (locationId !== null && error.LocationId !== locationId)) {
@@ -26,7 +42,7 @@ export function latestStatusByCode(errors: readonly ErrorSummary[], locationId: 
       newest.set(error.ErrorCodeId, error);
     }
   }
-  return new Map([...newest].map(([codeId, error]) => [codeId, error.Status]));
+  return newest;
 }
 
 export function isOpenStatus(status: string): boolean {

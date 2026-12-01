@@ -5,16 +5,27 @@
         <button
           type="button"
           class="emt-tile"
-          :class="{ 'emt-tile--busy': busyCodeId === code.ErrorCodeId }"
-          :style="statusByCode.has(code.ErrorCodeId) ? statusColor(statusByCode.get(code.ErrorCodeId) ?? '') : undefined"
+          :class="{ 'emt-tile--busy': busyCodeId === code.ErrorCodeId, 'emt-tile--colored': tileBackground(code) !== undefined }"
+          :style="tileBackground(code) !== undefined ? { background: tileBackground(code) } : undefined"
           :disabled="busyCodeId !== null"
           :aria-busy="busyCodeId === code.ErrorCodeId"
           @click="emit('select', code)"
         >
-          <span class="emt-tile__title">{{ code.Title }}</span>
-          <span class="emt-tile__code">{{ code.Code }}</span>
-          <span v-if="busyCodeId === code.ErrorCodeId" class="emt-tile__state">{{ busyLabel }}</span>
-          <span v-else-if="statusByCode.has(code.ErrorCodeId)" class="emt-tile__state">{{ statusLabels[statusByCode.get(code.ErrorCodeId) ?? ''] ?? '' }}</span>
+          <!-- What a tile shows comes from the module config (ReportPage.TileFields, at most 3), in that order -->
+          <template v-for="field in fields" :key="field">
+            <span v-if="field === 'Title'" class="emt-tile__title" :title="code.Title">{{ code.Title }}</span>
+            <span v-else-if="field === 'Code'" class="emt-tile__meta">{{ code.Code }}</span>
+            <span v-else-if="field === 'Status' && errorOf(code) !== undefined && busyCodeId !== code.ErrorCodeId" class="emt-tile__state">
+              <StatusTag
+                :status="errorOf(code)?.Status ?? ''"
+                :label="statusLabels[errorOf(code)?.Status ?? ''] ?? ''"
+                :on-color="tileBackground(code) !== undefined"
+              />
+            </span>
+            <span v-else-if="field === 'ReportedAt' && errorOf(code) !== undefined" class="emt-tile__meta">{{ formatDateTime(errorOf(code)?.ReportedAt ?? 0) }}</span>
+            <span v-else-if="field === 'ErrorNumber' && errorOf(code) !== undefined" class="emt-tile__meta">{{ errorOf(code)?.ErrorNumber }}</span>
+          </template>
+          <span v-if="busyCodeId === code.ErrorCodeId" class="emt-tile__meta">{{ busyLabel }}</span>
         </button>
       </li>
     </ul>
@@ -22,13 +33,18 @@
 </template>
 
 <script setup lang="ts">
-import type { ErrorCodeOption } from '@/types';
-import { statusColor } from '@/utils/statusTone';
+import type { ErrorCodeOption, ErrorSummary } from '@/types';
+import type { TileField } from '@/utils/errorCodeGrid';
+import { formatDateTime } from '@/utils/format';
+import { tileColor } from '@/utils/statusTone';
+import StatusTag from './StatusTag.vue';
 
-defineProps<{
+const props = defineProps<{
   codes: ErrorCodeOption[];
-  /** Status of the newest error per code; the tile of such a code shows the status and its colour. */
-  statusByCode: ReadonlyMap<string, string>;
+  /** The newest own error per code that a tile shows (new, acknowledged, in progress, resolved). */
+  errorByCode: ReadonlyMap<string, ErrorSummary>;
+  /** What a tile shows, in this order (module config ReportPage.TileFields). */
+  fields: readonly TileField[];
   /** Translated text per status. */
   statusLabels: Record<string, string>;
   /** The code that is being sent; all tiles are locked meanwhile so that a double tap sends once. */
@@ -39,12 +55,23 @@ defineProps<{
 const emit = defineEmits<{
   (event: 'select', code: ErrorCodeOption): void;
 }>();
+
+function errorOf(code: ErrorCodeOption): ErrorSummary | undefined {
+  return props.errorByCode.get(code.ErrorCodeId);
+}
+
+/** The background of a tile follows the status of its newest error (StatusColors, for the statuses in ReportPage.ColoredTiles); otherwise the tile stays white. */
+function tileBackground(code: ErrorCodeOption): string | undefined {
+  const error = errorOf(code);
+  return error === undefined ? undefined : tileColor(error.Status)?.background;
+}
 </script>
 
 <style scoped>
 /*
- * The columns follow the width of the grid itself (container query), not the width of the screen, so the same grid fits the page,
- * the narrow report window next to another screen and a phone: 4 columns from 1400 px, 3 from 900 px, 2 from 520 px, otherwise one row per code.
+ * The tiles are the screen of an operator: big, the name of the problem first. The columns follow the width of the grid itself (container
+ * query), not the width of the screen, so the same grid fits the page, the narrow report window next to another screen and a phone:
+ * 4 columns from 1400 px, 3 from 760 px, 2 from 480 px, otherwise one per row.
  */
 .emt-grid-wrap {
   container-type: inline-size;
@@ -75,44 +102,45 @@ const emit = defineEmits<{
   color: var(--color-text, #222);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   font: inherit;
-  font-size: 1.05rem;
-  font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
   cursor: pointer;
-  /* Title on the left, code and state stacked on the right; none of them breaks in the middle of a word. */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'title code'
-    'title state';
-  align-items: center;
-  column-gap: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
   text-align: left;
+  transition: background-color 0.3s ease;
   /* Touch: no double-tap zoom delay and no grey flash; nothing depends on hover. */
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A long title is cut after two lines (the full text is the tooltip), so all tiles keep their height. */
 .emt-tile__title {
-  grid-area: title;
+  max-width: 100%;
+  font-size: 1.05rem;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: normal;
+  word-break: break-word;
 }
 
-.emt-tile__code {
-  grid-area: code;
-  justify-self: end;
-  white-space: nowrap;
-  font-size: 0.8em;
+/* Supporting information (code, time, number) stays small and quiet next to the title. */
+.emt-tile__meta {
+  font-size: 0.85rem;
   font-weight: 400;
   opacity: 0.75;
+  white-space: nowrap;
 }
 
 .emt-tile__state {
-  grid-area: state;
-  justify-self: end;
   white-space: nowrap;
-  font-size: 0.8em;
-  font-weight: 700;
 }
 
 .emt-tile:active:not(:disabled) {
@@ -128,37 +156,28 @@ const emit = defineEmits<{
   cursor: default;
 }
 
-/* The colour of a tile with a status comes from the module config (inline style, utils/statusTone.ts), the same as the status tags of the tables. */
 .emt-tile--busy {
   opacity: 0.6;
 }
 
 /* Two or more columns: big centred tiles for a finger. */
-@container (min-width: 520px) {
+@container (min-width: 480px) {
   .emt-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .emt-tile {
-    min-height: 7rem;
-    font-size: 1.25rem;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'title'
-      'code'
-      'state';
-    justify-items: center;
+    min-height: 7.5rem;
+    align-items: center;
     text-align: center;
-    row-gap: 0.25rem;
   }
 
-  .emt-tile__code,
-  .emt-tile__state {
-    justify-self: center;
+  .emt-tile__title {
+    font-size: 1.15rem;
   }
 }
 
-@container (min-width: 900px) {
+@container (min-width: 760px) {
   .emt-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

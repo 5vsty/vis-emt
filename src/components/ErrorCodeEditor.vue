@@ -1,14 +1,20 @@
 <template>
   <section class="emt-editor" :aria-label="$translate('EMT_CODE_EDITOR')">
     <div class="col-100 form-horizontal">
-      <h5 class="title pb-05">{{ isNew ? $translate('EMT_NEW_CODE') : $translate('EMT_EDIT_CODE') }}</h5>
+      <h5 class="title window-title pb-05">{{ isNew ? $translate('EMT_NEW_CODE') : $translate('EMT_EDIT_CODE') }}</h5>
     </div>
 
     <form @submit.prevent="save">
-      <!-- The code is given by the backend (IdManager) when the error code is created and never changes after that. -->
-      <div v-if="isNew" class="emt-field emt-code-hint" role="note">{{ $translate('EMT_CODE_GENERATED') }}</div>
-      <div v-else class="emt-field">
-        <FlexInput control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('EMT_COL_CODE')" :is-disabled="true" />
+      <!-- The code is given by the backend (IdManager) when the error code is created and never changes after that: a disabled field says so. -->
+      <div class="emt-field">
+        <FlexInput
+          control-type="input"
+          type="text"
+          :model-value="isNew ? $translate('EMT_CODE_AUTO') : form.Code"
+          :placeholder="$translate('EMT_COL_ERROR_CODE')"
+          :disabled="true"
+          :note="isNew ? $translate('EMT_CODE_GENERATED') : ''"
+        />
       </div>
 
       <div class="emt-field">
@@ -17,29 +23,26 @@
           type="text"
           :model-value="form.Title"
           :placeholder="$translate('EMT_COL_TITLE')"
-          :is-required="true"
-          :is-disabled="busy"
+          :required="true"
+          :disabled="busy"
           :invalid="fieldError('Title') !== ''"
           :error-text="fieldError('Title')"
           @update:model-value="setField('Title', $event)"
         />
       </div>
 
-      <!-- @fsdev/input has no multi-line control, so these stay textareas (as in the safety instruction window). -->
       <div class="emt-field">
-        <label for="emt-code-desc">{{ $translate('EMT_DESCRIPTION') }}</label>
-        <textarea id="emt-code-desc" :value="form.Description" rows="3" :disabled="busy || !fullLoaded" @input="setField('Description', ($event.target as HTMLTextAreaElement).value)"></textarea>
+        <FieldTextarea
+          :model-value="form.Description"
+          :label="$translate('EMT_DESCRIPTION')"
+          :note="$translate('EMT_DESCRIPTION_HINT')"
+          :disabled="busy || !fullLoaded"
+          @update:model-value="setField('Description', $event)"
+        />
       </div>
 
-      <div class="emt-field">
-        <label for="emt-code-instr">{{ $translate('EMT_INSTRUCTIONS') }}</label>
-        <textarea id="emt-code-instr" :value="form.Instructions" rows="3" :disabled="busy || !fullLoaded" @input="setField('Instructions', ($event.target as HTMLTextAreaElement).value)"></textarea>
-      </div>
-
-      <div class="emt-field">
-        <FlexInput control-type="input" type="text" :model-value="form.Group" :placeholder="$translate('EMT_COL_GROUP')" :is-disabled="busy" @update:model-value="setField('Group', $event)" />
-      </div>
-
+      <!-- Instructions and group are not offered any more (one text for the operator is enough, nobody could say what the group is for);
+           what an existing error code already has in them is kept when it is saved. -->
       <div class="emt-field">
         <FlexInput control-type="select" :model-value="form.DefaultSeverity" :options="severityOptions" :label="$translate('EMT_COL_SEVERITY')" :disabled="busy" @update:model-value="setSeverity($event)" />
       </div>
@@ -49,9 +52,9 @@
       </div>
 
       <div class="emt-actions">
-        <FlexButton type="Primary" size="M" :icon="false" :text="$translate('EMT_SAVE')" :state="busy || !fullLoaded ? 'Disabled' : 'Default'" :handle-click="save" />
-        <FlexButton v-if="canDelete" type="Secondary" size="M" :icon="false" :text="$translate('EMT_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="remove" />
-        <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('EMT_CANCEL')" :handle-click="close" />
+        <FlexButton type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate(isNew ? 'EMT_CREATE' : 'EMT_SAVE')" :state="busy || !fullLoaded ? 'Disabled' : 'Default'" :handle-click="save" />
+        <FlexButton v-if="canDelete" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('EMT_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="remove" />
+        <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CANCEL')" :handle-click="close" />
       </div>
     </form>
   </section>
@@ -63,6 +66,7 @@ import { store } from '@fsdev/pluginapi';
 import { FlexButton } from '@fsdev/button';
 import { FlexInput } from '@fsdev/input';
 import { FlexCheckbox } from '@fsdev/checkbox';
+import FieldTextarea from './FieldTextarea.vue';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (no box, no tick without it);
 // each plugin injects the element-plus CSS it needs, as in instructions' ReportAreasFilterWindow.
 import 'element-plus/es/components/checkbox/style/css';
@@ -303,9 +307,11 @@ watch(
   margin-bottom: 0.75rem;
 }
 
-.emt-code-hint {
-  opacity: 0.75;
+/* the title starts where the one of the error detail starts (1.75rem from the window edge: section 1rem + 0.75rem), clear of the back button */
+.window-title {
+  padding-left: 0.75rem;
 }
+
 .emt-actions {
   display: flex;
   gap: 0.5rem;
