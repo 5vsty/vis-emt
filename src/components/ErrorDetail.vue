@@ -28,6 +28,10 @@
             </template>
             <dt>{{ $translate('EMT_COL_ASSIGNEE') }}</dt>
             <dd>{{ error.AssigneeName || '-' }}</dd>
+            <template v-if="!readOnly && error.TicketNumber">
+              <dt>{{ $translate('EMT_COL_TICKET') }}</dt>
+              <dd>{{ error.TicketNumber }}<template v-if="error.TicketStatus"> · {{ $translate('EMT_TICKET_STATUS_' + error.TicketStatus) }}</template></dd>
+            </template>
             <dt>{{ $translate('EMT_COL_REPORTED_AT') }}</dt>
             <dd>{{ formatDateTime(error.ReportedAt) }}</dd>
             <dt>{{ $translate('EMT_DESCRIPTION') }}</dt>
@@ -39,14 +43,14 @@
         <FlexBox v-if="hasProcessing" :label="$translate('EMT_SECTION_PROCESSING')" :initial-expanded="true">
           <div class="emt-section">
             <!--
-              The status follows the ticket soon (ticketing integration, docs/TICKETING-INTEGRATION-PLAN.md): no status buttons, no assignee and no
-              severity here any more. "Create ticket" is the place of that link; it does nothing yet. Cancelling the report stays (the reporter or a manager, while the error is new).
+              A manager creates the ticket here (ticketing module, docs/TICKETING-INTEGRATION-PLAN.md) and chooses the assignee in its draft. No status buttons, no assignee and no
+              severity here any more. Cancelling the report stays (the reporter or a manager, while the error is new).
             -->
             <div v-if="(showCreateTicket || canCancel) && pendingAction === null" class="emt-actions">
-              <FlexButton v-if="showCreateTicket" type="Primary" size="M" icon-type="icon-plus" :text="$translate('EMT_CREATE_TICKET')" state="Disabled" />
+              <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" icon-type="icon-ticket_add" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
               <FlexButton v-if="canCancel" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_ACTION_Cancel')" :state="busy ? 'Disabled' : 'Default'" :handle-click="() => startAction('Cancel')" />
             </div>
-            <p v-if="showCreateTicket && pendingAction === null" class="emt-hint">{{ $translate('EMT_CREATE_TICKET_SOON') }}</p>
+            <p v-if="showCreateTicket && !canCreateTicket() && pendingAction === null" class="emt-hint">{{ $translate('EMT_CREATE_TICKET_SOON') }}</p>
 
             <div v-if="pendingAction !== null" class="emt-field">
               <FieldTextarea v-model="actionText" :label="$translate('EMT_ACTION_TEXT')" :required="textRequired" :error-text="actionTextError" />
@@ -89,6 +93,7 @@ import { EMT_PERMISSIONS, FINAL_STATUSES, MESSAGE_ID, STORE_KEY } from '@/consta
 import { mapGetters } from '@/stores/storeLib';
 import { useHasPermission } from '@/composables/useHasAccess';
 import { sendRequest } from '@/utils/requests';
+import { canCreateTicket, createTicketForError } from '@/utils/ticketing';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorAction, ErrorEvent, ErrorSummary } from '@/types';
@@ -126,13 +131,21 @@ const TEXT_REQUIRED: ErrorAction[] = ['Resolve', 'Reopen', 'Reject', 'Cancel'];
 
 const isFinal = computed(() => error.value !== undefined && (FINAL_STATUSES as readonly string[]).includes(error.value.Status));
 /** "Create ticket" for those who handle errors, while the error is open (the reporter's view never shows it). */
-const showCreateTicket = computed(() => !props.readOnly && canManage.value && !isFinal.value);
+/** "Create ticket" only while the error has no ticket yet; then the ticket row above shows it. */
+const showCreateTicket = computed(() => !props.readOnly && canManage.value && !isFinal.value && !error.value?.TicketNumber);
 /** Cancelling the report: the backend offers it to the reporter and to managers while the error is new. */
 const canCancel = computed(() => allowedActions.value.includes('Cancel'));
 const textRequired = computed(() => pendingAction.value !== null && TEXT_REQUIRED.includes(pendingAction.value));
 /** The newest entry first: the history is for looking back, what happened last is what one wants to see. */
 const eventsNewestFirst = computed(() => [...events.value].sort((a, b) => b.At - a.At || b.Seq - a.Seq));
 const hasProcessing = computed(() => showCreateTicket.value || canCancel.value || pendingAction.value !== null);
+
+/** Opens the pre-filled ticket draft of the ticketing module; the manager chooses the assignee there. */
+function openTicketDraft() {
+  if (error.value) {
+    createTicketForError(error.value, codeDescription.value);
+  }
+}
 
 async function load() {
   if (props.errorId === '') {
