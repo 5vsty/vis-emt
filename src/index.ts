@@ -16,6 +16,7 @@ import ErrorListPage from './components/ErrorListPage.vue';
 import ErrorDetail from './components/ErrorDetail.vue';
 import CatalogPage from './components/CatalogPage.vue';
 import ErrorCodeEditor from './components/ErrorCodeEditor.vue';
+import { registerWorkstations, withWorkstationMessages } from './workstations';
 
 declare module '@fsdev/pluginapi' {
   interface ModuleConfigWrapper {
@@ -169,10 +170,13 @@ export const initialize: Initialize = (api) => {
   Utilities.sendCustomTranslations();
   requestSimpleLayoutForReporters();
 
+  // Workstations (FEATURE-2026-002), only with Workstation.Enabled in the module config.
+  const workstationsEnabled = registerWorkstations(Object.values(moduleConfig)[0].Workstation);
+
   return {
     messageHandler: {
       genericObjectHandlerIgnoreIDList: Object.values(MESSAGE_ID),
-      messageHandler: handleMessageReceived,
+      messageHandler: workstationsEnabled ? withWorkstationMessages(handleMessageReceived) : handleMessageReceived,
     },
   };
 };

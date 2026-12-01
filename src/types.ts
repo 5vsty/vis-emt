@@ -1,4 +1,5 @@
 import type { SEVERITIES, STATUSES } from '@/constants';
+import type { WorkstationModuleConfig } from '@/workstations/types';
 
 export interface ModuleConfig {
   /** Format: 0.0.0 */
@@ -7,6 +8,8 @@ export interface ModuleConfig {
   ModuleInstanceNameTranslationKey?: string;
   Active: boolean;
   TranslationsPath?: string;
+  /** Workstations (FEATURE-2026-002); missing = feature off. */
+  Workstation?: WorkstationModuleConfig;
   /** Colour per status: the name of a tone or own colours (utils/statusTone.ts). */
   StatusColors?: Record<string, string | { Background?: string; Text?: string }>;
   /** The operator page: what a tile shows (at most 3 of Title, Code, Status, ReportedAt, ErrorNumber) and which statuses colour it. */

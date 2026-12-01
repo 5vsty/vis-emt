@@ -16,6 +16,7 @@
   "dependencies": {
     "@fsdev/box": "1.0.1-implementfeedback-1029",
     "@fsdev/button": "1.0.0-implementfeedback",
+    "@fsdev/callout": "1.0.1-callout-ai-component.0",
     "@fsdev/checkbox": "1.0.0-implementfeedback-v3",
     "@fsdev/eventbus": "3.0.0",
     "@fsdev/input": "1.0.0-implementfeedback-v4",
