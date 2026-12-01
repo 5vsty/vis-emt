@@ -1,7 +1,5 @@
 <template>
   <div class="emt-page">
-    <h5 class="title pb-05">{{ $translate('EMT_MENU_CATALOG') }}</h5>
-
     <Table
       class="flexlog-table"
       :columns="columns"
@@ -39,7 +37,7 @@ import { computed, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
 import Table, { type Column, type DefaultSorting } from '@fsdev/table';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
-import { ADAPTIVE_WINDOW, SEVERITIES, TABLES, WEBAPPLICATION_EVENTS } from '@/constants';
+import { ADAPTIVE_WINDOW, TABLES, WEBAPPLICATION_EVENTS } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
 import { confirmDeleteErrorCode } from '@/utils/confirmDelete';
@@ -50,34 +48,27 @@ const { getObject } = mapGetters<{
   getObject: ComputedRef<(objectId: string) => Record<string, unknown>>;
 }>('objectStore');
 
-const slots = [{ keySelector: 'Code' }, { keySelector: 'Title' }, { keySelector: 'Group' }, { keySelector: 'DefaultSeverity' }, { keySelector: 'Active' }, { keySelector: 'IsUsed' }];
+const slots = [{ keySelector: 'Code' }, { keySelector: 'Title' }, { keySelector: 'Active' }];
 
-/** Every column has a filter; a yes/no column is offered as "true"/"false" with the translated Yes / No. */
+/** A yes/no column is offered as "true"/"false" with the translated Yes / No. */
 const yesNo = () => [
   { value: 'true', label: translate('EMT_YES') },
   { value: 'false', label: translate('EMT_NO') },
 ];
 
+/** Only what a person needs to find a code: code, title, active. Group, severity and "in use" are not columns, the group and severity are set in the editor window. */
 const columns = computed(
   () =>
     [
-      { name: 'EMT_COL_CODE', slotName: 'Code', sorting: { keySelector: 'Code' }, filter: { type: 'Multiselect', keySelector: 'Code' } },
+      { name: 'EMT_COL_ERROR_CODE', slotName: 'Code', sorting: { keySelector: 'Code' }, filter: { type: 'Multiselect', keySelector: 'Code' } },
       { name: 'EMT_COL_TITLE', slotName: 'Title', sorting: { keySelector: 'Title' }, filter: { type: 'Multiselect', keySelector: 'Title' } },
-      { name: 'EMT_COL_GROUP', slotName: 'Group', sorting: { keySelector: 'Group' }, filter: { type: 'Multiselect', keySelector: 'Group' } },
-      {
-        name: 'EMT_COL_SEVERITY',
-        slotName: 'DefaultSeverity',
-        sorting: { keySelector: 'DefaultSeverity' },
-        filter: { type: 'Multiselect', keySelector: 'DefaultSeverity', labelValues: SEVERITIES.map((value) => ({ value, label: translate('EMT_SEVERITY_' + value) })) },
-      },
       { name: 'EMT_COL_ACTIVE', slotName: 'Active', sorting: { keySelector: 'Active' }, filter: { type: 'Multiselect', keySelector: 'Active', labelValues: yesNo() } },
-      { name: 'EMT_COL_IS_USED', slotName: 'IsUsed', sorting: { keySelector: 'IsUsed' }, filter: { type: 'Multiselect', keySelector: 'IsUsed', labelValues: yesNo() } },
       { name: '', slotName: 'Button_Column', sorting: false },
     ] as Column[],
 );
 
 const defaultSorting: DefaultSorting = {
-  columnName: 'EMT_COL_CODE',
+  columnName: 'EMT_COL_ERROR_CODE',
   direction: 'Ascending',
 };
 
@@ -86,11 +77,8 @@ function cellText(keySelector: string, objectId: string): string {
   if (value === undefined || value === null || value === '') {
     return '-';
   }
-  if (keySelector === 'Active' || keySelector === 'IsUsed') {
+  if (keySelector === 'Active') {
     return value === true || value === 'true' ? translate('EMT_YES') : translate('EMT_NO');
-  }
-  if (keySelector === 'DefaultSeverity') {
-    return translate('EMT_SEVERITY_' + String(value));
   }
   return String(value);
 }

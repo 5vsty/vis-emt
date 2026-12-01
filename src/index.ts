@@ -1,12 +1,15 @@
 import { initializePlugin, type Initialize, store, moduleConfig, ConfigStore, MainMenuID } from '@fsdev/pluginapi';
 import { MESSAGE_ID, handleMessageReceived } from './messageHandler';
 import { registerOverlayComponent } from '@fsdev/overlay';
+// FlexInput draws element-plus selects but ships none of their CSS; until now another module's CSS made them look right by chance
+// (they lost their style whenever that module was not loaded). EMT brings what its own selects need, like the checkbox in the code editor.
+import 'element-plus/es/components/select/style/css';
 import { objectStore } from './stores/objectStore';
-import { ADAPTIVE_WINDOW, COMPONENT, EMT_PERMISSIONS, MENU, STORE_KEY } from './constants';
+import { ADAPTIVE_WINDOW, APP_NAME, COMPONENT, EMT_PERMISSIONS, MENU, STORE_KEY } from './constants';
 import { Utilities } from './utils/translations';
 import { openWindowTrigger } from './utils/windows';
 
-import { type ModuleConfig } from './types';
+import { type HasAccessFn, type ModuleConfig } from './types';
 import ReportPage from './components/ReportPage.vue';
 import ReportWindow from './components/ReportWindow.vue';
 import ErrorListPage from './components/ErrorListPage.vue';
@@ -18,6 +21,37 @@ declare module '@fsdev/pluginapi' {
   interface ModuleConfigWrapper {
     [key: string]: ModuleConfig;
   }
+}
+
+/** The page the simple layout starts on: the report page (route of the main menu entry EMT and the menu item EMT_MENU_REPORT). */
+const REPORT_ROUTE = '/EMT/EMT_MENU_REPORT';
+
+/**
+ * People who only report errors need one page. For them the WebApplication shows its simple layout (a slim bar with logo, language and user menu
+ * instead of the navigation, see store/modules/layoutState.js there) and opens the report page. Everybody who may do more (manage errors, manage
+ * the catalog) keeps the normal layout. The request follows the permissions of the user, which arrive after the login.
+ */
+function requestSimpleLayoutForReporters() {
+  const isReporterOnly = (): boolean => {
+    const hasAccess = store.getters['accessControl/hasAccess'] as HasAccessFn | undefined;
+    if (typeof hasAccess !== 'function') {
+      return false;
+    }
+    const has = (permission: string) => hasAccess('customizable', EMT_PERMISSIONS.MODULE_ID, EMT_PERMISSIONS.SCOPE_ID, permission);
+    const { REPORT_ERRORS, MANAGE_ERRORS, MANAGE_CATALOG } = EMT_PERMISSIONS.PERMISSIONS;
+    return has(REPORT_ERRORS) && !has(MANAGE_ERRORS) && !has(MANAGE_CATALOG);
+  };
+
+  store.watch(
+    isReporterOnly,
+    (simple: boolean) => {
+      // a WebApplication without the simple layout has no such module: the request is skipped, everything stays as it was
+      if (store.hasModule('layout')) {
+        store.commit('layout/requestSimpleLayout', { id: APP_NAME, active: simple, homeRoute: REPORT_ROUTE });
+      }
+    },
+    { immediate: true },
+  );
 }
 
 export const initialize: Initialize = (api) => {
@@ -133,6 +167,7 @@ export const initialize: Initialize = (api) => {
   });
 
   Utilities.sendCustomTranslations();
+  requestSimpleLayoutForReporters();
 
   return {
     messageHandler: {

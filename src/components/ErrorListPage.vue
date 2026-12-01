@@ -57,7 +57,6 @@ const slots = [
   { keySelector: 'Severity' },
   { keySelector: 'Status' },
   { keySelector: 'ReporterName' },
-  { keySelector: 'AssigneeName' },
 ];
 
 /** Every column has a filter; the key selector of the filter is the column of the row (the sorting of the error number uses the numeric one). */
@@ -72,7 +71,6 @@ const columns = computed(
       { name: 'EMT_COL_SEVERITY', slotName: 'Severity', sorting: { keySelector: 'Severity' }, filter: errorColumnFilter('Severity', translate) },
       { name: 'EMT_COL_STATUS', slotName: 'Status', sorting: { keySelector: 'Status' }, filter: errorColumnFilter('Status', translate) },
       { name: 'EMT_COL_REPORTER', slotName: 'ReporterName', sorting: { keySelector: 'ReporterName' }, filter: errorColumnFilter('ReporterName', translate) },
-      { name: 'EMT_COL_ASSIGNEE', slotName: 'AssigneeName', sorting: { keySelector: 'AssigneeName' }, filter: errorColumnFilter('AssigneeName', translate) },
       { name: '', slotName: 'Button_Column', sorting: false },
     ] as Column[],
 );

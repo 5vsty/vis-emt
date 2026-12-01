@@ -1,7 +1,10 @@
 <template>
   <div class="emt-page">
     <!-- Always rendered so that a screen reader announces the text when it changes. -->
-    <div class="emt-notice" :class="notice ? `emt-notice--${notice.kind}` : ''" role="status" aria-live="polite">{{ notice?.text ?? '' }}</div>
+    <!-- The result of a tap floats above the tiles, so that the tiles do not move down when it appears (a second tap would hit another tile). -->
+    <div class="emt-notice-wrap">
+      <div class="emt-notice" :class="notice ? `emt-notice--${notice.kind}` : ''" role="status" aria-live="polite">{{ notice?.text ?? '' }}</div>
+    </div>
 
     <p v-if="loadState === 'loading'" class="emt-state">{{ $translate('EMT_REPORT_SENDING') }}</p>
 
@@ -20,10 +23,8 @@
       </div>
 
       <p v-if="codes.length === 0" class="emt-state">{{ $translate('EMT_REPORT_NO_CODES') }}</p>
-      <ErrorCodeGrid v-else :codes="codes" :status-by-code="statusByCode" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
+      <ErrorCodeGrid v-else :codes="codes" :error-by-code="errorByCode" :fields="fields" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
     </template>
-
-    <h6 v-if="!embedded" class="emt-my-errors pb-05">{{ $translate('EMT_MY_ERRORS') }}</h6>
 
     <!-- The backend gives every reporter an own table (AMF tables cannot filter rows per user); its model id comes with funcGetMyErrors. -->
     <div v-if="!embedded" class="emt-table-scroll">
@@ -34,6 +35,7 @@
         :rowHeight="48"
         :modelId="tableModelId"
         :defaultSorting="defaultSorting"
+        :defaultFilter="defaultFilter"
         :CSVExport="false"
         scrollTarget="DynamicWindow"
         :selectRowCallback="selectRow"
@@ -55,16 +57,17 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import { FlexButton } from '@fsdev/button';
-import Table, { type Column, type DefaultSorting } from '@fsdev/table';
+import Table, { type Column, type DefaultFilter, type DefaultSorting } from '@fsdev/table';
 import { MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { sendRequest } from '@/utils/requests';
 import { useTranslate } from '@/utils/format';
 import StatusTag from './StatusTag.vue';
-import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail, openErrorFromNotification } from '@/utils/errorTable';
-import { fillPlaceholders, gridCodes, latestStatusByCode, loadStoredLocation, openErrorsByCode, storeLocation, TILE_STATUSES } from '@/utils/errorCodeGrid';
+import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail } from '@/utils/errorTable';
+import { fillPlaceholders, gridCodes, latestErrorByCode, loadStoredLocation, openErrorsByCode, storeLocation, TILE_STATUSES, tileFields } from '@/utils/errorCodeGrid';
 import type { IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
-import type { ErrorCodeOption, ErrorSummary, LocationOption } from '@/types';
+import type { ErrorCodeOption, ErrorSummary, LocationOption, ModuleConfig } from '@/types';
+import { moduleConfig } from '@fsdev/pluginapi';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
 
 /** How often the own errors are read again; the backend pushes changes only into the table below the grid. */
@@ -103,28 +106,36 @@ let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
 const openByCode = computed(() => openErrorsByCode(myErrors.value, locationEnabled.value && locationId.value !== '' ? locationId.value : null));
-const statusByCode = computed(() => latestStatusByCode(myErrors.value, locationEnabled.value && locationId.value !== '' ? locationId.value : null));
+const errorByCode = computed(() => latestErrorByCode(myErrors.value, locationEnabled.value && locationId.value !== '' ? locationId.value : null));
+/** What a tile shows (module config ReportPage.TileFields). */
+const fields = tileFields((Object.values(moduleConfig)[0] as ModuleConfig | undefined)?.ReportPage?.TileFields);
 const statusLabels = computed(() => Object.fromEntries(TILE_STATUSES.map((status) => [status, translate('EMT_STATUS_' + status)])));
 
-const slots = [{ keySelector: 'ErrorNumber' }, { keySelector: 'ReportedAt' }, { keySelector: 'ErrorCode' }, { keySelector: 'CodeTitle' }, { keySelector: 'LocationPath' }, { keySelector: 'Severity' }, { keySelector: 'Status' }];
+const slots = [{ keySelector: 'CodeTitle' }, { keySelector: 'ReportedAt' }, { keySelector: 'Status' }, { keySelector: 'Note' }];
 
-/** Every column has a filter, like in the error list. */
+/**
+ * The reporter page is for people on the shop floor: four columns only (what, when, how far, what the technician says), nothing to sort, and
+ * the filter of the status only keeps the finished errors out of the way (it can be opened to see them again).
+ */
 const columns = computed(
   () =>
     [
-      { name: 'EMT_COL_ERROR_NUMBER', slotName: 'ErrorNumber', sorting: { keySelector: 'Number' }, filter: errorColumnFilter('ErrorNumber', translate) },
-      { name: 'EMT_COL_REPORTED_AT', slotName: 'ReportedAt', sorting: { keySelector: 'ReportedAt' }, filter: errorColumnFilter('ReportedAt', translate) },
-      { name: 'EMT_COL_ERROR_CODE', slotName: 'ErrorCode', sorting: { keySelector: 'ErrorCode' }, filter: errorColumnFilter('ErrorCode', translate) },
-      { name: 'EMT_COL_CODE_TITLE', slotName: 'CodeTitle', sorting: { keySelector: 'CodeTitle' }, filter: errorColumnFilter('CodeTitle', translate) },
-      { name: 'EMT_COL_LOCATION', slotName: 'LocationPath', sorting: { keySelector: 'LocationPath' }, filter: errorColumnFilter('LocationPath', translate) },
-      { name: 'EMT_COL_SEVERITY', slotName: 'Severity', sorting: { keySelector: 'Severity' }, filter: errorColumnFilter('Severity', translate) },
-      { name: 'EMT_COL_STATUS', slotName: 'Status', sorting: { keySelector: 'Status' }, filter: errorColumnFilter('Status', translate) },
+      { name: 'EMT_COL_TITLE', slotName: 'CodeTitle', sorting: false, filter: false },
+      { name: 'EMT_COL_REPORTED_AT', slotName: 'ReportedAt', sorting: { keySelector: 'ReportedAt' }, filter: false },
+      { name: 'EMT_COL_STATUS', slotName: 'Status', sorting: false, filter: errorColumnFilter('Status', translate) },
+      { name: 'EMT_COL_NOTE', slotName: 'Note', sorting: false, filter: false },
     ] as Column[],
 );
 
 const defaultSorting: DefaultSorting = {
   columnName: 'EMT_COL_REPORTED_AT',
   direction: 'Descending',
+};
+
+/** The column name (not the key selector) of the status column, see the error list. */
+const defaultFilter: DefaultFilter = {
+  columnName: 'EMT_COL_STATUS',
+  values: [...TILE_STATUSES],
 };
 
 function showNotice(kind: 'success' | 'info' | 'error', text: string) {
@@ -177,10 +188,11 @@ async function onSelect(code: ErrorCodeOption) {
     return;
   }
 
-  // the problem is already reported: a tap opens the newest error of it, to look at it again, instead of saying "already reported"
+  // the problem is already reported: a tap opens the newest error of it, to look at it again, instead of saying "already reported".
+  // This is the reporter's screen: it is always the read only view, also for somebody who may manage errors (they have the error list for that).
   const open = openByCode.value.get(code.ErrorCodeId);
   if (open !== undefined) {
-    openErrorFromNotification(open.ErrorId);
+    openErrorDetail(open.ErrorId, true);
     return;
   }
 
@@ -261,12 +273,23 @@ function onVisibilityChange() {
   padding: 1rem;
 }
 
+.emt-notice-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: 0;
+}
+
 .emt-notice {
-  min-height: 2.5rem;
-  margin-bottom: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  position: absolute;
+  top: 0.25rem;
+  left: 0;
+  right: 0;
+  padding: 0.75rem 1rem;
   border-radius: 6px;
+  font-size: 1.1rem;
   font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .emt-notice:empty {
@@ -305,13 +328,15 @@ function onVisibilityChange() {
   font-size: 1rem;
 }
 
-.emt-my-errors {
-  margin-top: 1.5rem;
-}
-
 /* A phone is too narrow for all table columns: the table scrolls sideways instead of breaking the page. */
 .emt-table-scroll {
+  margin-top: 1rem;
   overflow-x: auto;
+}
+
+/* A table of four columns and a few rows needs neither the search nor the bar of filter chips above it (the status column keeps its own filter). */
+.flexlog-table :deep(.table-header) {
+  display: none;
 }
 
 .flexlog-table :deep(.table-header .header-row) {
@@ -333,7 +358,7 @@ function onVisibilityChange() {
   }
 
   .emt-table-scroll :deep(.flexlog-table) {
-    min-width: 40rem;
+    min-width: 24rem;
   }
 }
 </style>

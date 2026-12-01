@@ -31,11 +31,19 @@ export interface IFuncResponseGetMyErrors extends ResponseBase {
   TableModelId?: string;
 }
 
+export interface IFuncResponseDismissMyErrors extends ResponseBase {
+  funcResponseDismissMyErrors: string;
+  /** How many errors were dismissed. */
+  Count?: number;
+}
+
 export interface IFuncResponseGetErrorDetail extends ResponseBase {
   funcResponseGetErrorDetail: string;
   Error?: ErrorSummary;
   Events?: ErrorEvent[];
   AllowedActions?: ErrorAction[];
+  /** The description of the error code as it is now in the catalog. */
+  CodeDescription?: string;
   Archived?: boolean;
 }
 
@@ -73,7 +81,7 @@ export interface IFuncErrorChanged {
   ID: string;
   funcErrorChanged: unknown;
   ErrorId: string;
-  ChangeType: 'Created' | 'Updated' | 'Deleted';
+  ChangeType: 'Created' | 'Updated' | 'Deleted' | 'ReporterDismissed';
   Error?: ErrorSummary;
 }
 
@@ -93,6 +101,7 @@ export type backendToFrontendMessage =
   | IFuncResponseGetReportFormData
   | IFuncResponseSubmitError
   | IFuncResponseGetMyErrors
+  | IFuncResponseDismissMyErrors
   | IFuncResponseGetErrorDetail
   | IFuncResponseChangeError
   | IFuncResponseGetAssignableUsers

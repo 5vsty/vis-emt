@@ -9,6 +9,12 @@ export interface ModuleConfig {
   TranslationsPath?: string;
   /** Colour per status: the name of a tone or own colours (utils/statusTone.ts). */
   StatusColors?: Record<string, string | { Background?: string; Text?: string }>;
+  /** The operator page: what a tile shows (at most 3 of Title, Code, Status, ReportedAt, ErrorNumber) and which statuses colour it. */
+  ReportPage?: {
+    TileFields?: string[];
+    /** Statuses whose colour (StatusColors) fills the tile; in other statuses the tile stays white. */
+    ColoredTiles?: string[];
+  };
 }
 
 export type HasAccessFn = (type: string, moduleId: string, scopeId: string, permission: string) => boolean;
