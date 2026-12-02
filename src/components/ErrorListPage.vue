@@ -23,6 +23,7 @@
       <template #Button_Column="{ objectId }">
         <div class="table-column btn-column">
           <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_ERROR')" :handle-click="editHandler(objectId)" />
+          <FlexButton v-if="canCreateTicket()" type="Secondary" size="M" :label="false" icon-type="icon-ticket_add" :title="$translate('EMT_CREATE_TICKET')" :handle-click="ticketHandler(objectId)" />
           <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
         </div>
       </template>
@@ -40,6 +41,7 @@ import { useTranslate } from '@/utils/format';
 import StatusTag from './StatusTag.vue';
 import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail } from '@/utils/errorTable';
 import { confirmDeleteError } from '@/utils/confirmDelete';
+import { canCreateTicket, createTicketForErrorId } from '@/utils/ticketing';
 
 const translate = useTranslate();
 
@@ -56,6 +58,7 @@ const slots = [
   { keySelector: 'CodeTitle' },
   { keySelector: 'Severity' },
   { keySelector: 'Status' },
+  { keySelector: 'TicketNumber' },
   { keySelector: 'ReporterName' },
 ];
 
@@ -70,6 +73,7 @@ const columns = computed(
       { name: 'EMT_COL_CODE_TITLE', slotName: 'CodeTitle', sorting: { keySelector: 'CodeTitle' }, filter: errorColumnFilter('CodeTitle', translate) },
       { name: 'EMT_COL_SEVERITY', slotName: 'Severity', sorting: { keySelector: 'Severity' }, filter: errorColumnFilter('Severity', translate) },
       { name: 'EMT_COL_STATUS', slotName: 'Status', sorting: { keySelector: 'Status' }, filter: errorColumnFilter('Status', translate) },
+      { name: 'EMT_COL_TICKET', slotName: 'TicketNumber', sorting: { keySelector: 'TicketNumber' }, filter: errorColumnFilter('TicketNumber', translate) },
       { name: 'EMT_COL_REPORTER', slotName: 'ReporterName', sorting: { keySelector: 'ReporterName' }, filter: errorColumnFilter('ReporterName', translate) },
       { name: '', slotName: 'Button_Column', sorting: false },
     ] as Column[],
@@ -102,6 +106,14 @@ function editHandler(objectId: string) {
   return (event: MouseEvent) => {
     event.stopPropagation();
     openErrorDetail(objectId);
+  };
+}
+
+/** Opens the ticket draft of the ticketing module for the error of the row. */
+function ticketHandler(objectId: string) {
+  return (event: MouseEvent) => {
+    event.stopPropagation();
+    void createTicketForErrorId(objectId);
   };
 }
 
