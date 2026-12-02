@@ -4,7 +4,7 @@
       <h5 class="title pb-05">{{ title }}</h5>
     </div>
 
-    <!-- Only AMF components for controls and notices (05 § Form AMF, RV-14); description/notes are native textareas (OQ-F1 = a). -->
+    <!-- Only AMF components for controls and notices (05 § Form AMF, RV-14); the description is a native textarea (OQ-F1 = a). -->
     <div class="ws-body">
       <FlexCallout v-if="!canRead" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_NO_PERMISSION') }}</FlexCallout>
       <FlexCallout v-else-if="loadState === 'loading'" tone="info" icon="icon-info">{{ $translate('WORKSTATION_LOADING') }}</FlexCallout>
@@ -31,7 +31,7 @@
         <FlexCallout v-for="error in generalErrors" :key="error.Field + error.MessageKey" tone="error" icon="icon-warning">{{ $translate(error.MessageKey) }}</FlexCallout>
 
         <form class="ws-form" novalidate @submit.prevent="save">
-          <!-- General -->
+          <!-- General: code, state, drawing position and description in one section (everything but the audit). -->
           <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
             <div class="ws-fields">
               <template v-if="editable">
@@ -50,65 +50,18 @@
                 />
                 <FlexInput v-else control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('WORKSTATION_COL_CODE')" :readonly="true" />
 
-                <FlexInput
-                  control-type="input"
-                  type="text"
-                  :model-value="form.Name"
-                  :placeholder="$translate('WORKSTATION_COL_NAME')"
-                  :required="true"
-                  :disabled="busy"
-                  :invalid="fieldError('Name') !== ''"
-                  :error-text="fieldError('Name')"
-                  @update:model-value="setText('Name', $event)"
-                />
-
-                <FlexInput
-                  control-type="select"
-                  :model-value="form.TypeId"
-                  :options="typeOptions"
-                  :label="$translate('WORKSTATION_COL_TYPE')"
-                  :disabled="busy"
-                  :invalid="fieldError('TypeId') !== ''"
-                  :error-text="fieldError('TypeId')"
-                  @update:model-value="setTypeId($event)"
-                />
-
                 <FlexCheckbox :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
               </template>
 
               <template v-else>
                 <FlexInput control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('WORKSTATION_COL_CODE')" :readonly="true" />
-                <FlexInput control-type="input" type="text" :model-value="form.Name" :placeholder="$translate('WORKSTATION_COL_NAME')" :readonly="true" />
-                <FlexInput control-type="input" type="text" :model-value="form.TypeId === '' ? '-' : typeName(form.TypeId)" :placeholder="$translate('WORKSTATION_COL_TYPE')" :readonly="true" />
                 <FlexInput control-type="input" type="text" :model-value="form.Active ? $translate('WORKSTATION_ACTIVE') : $translate('WORKSTATION_INACTIVE')" :placeholder="$translate('WORKSTATION_COL_ACTIVE')" :readonly="true" />
               </template>
-            </div>
-          </FlexBox>
 
-          <!-- Operating status (FR-18); the colored badge stays in the table and on the marker only. -->
-          <FlexBox :label="$translate('WORKSTATION_SECTION_STATUS')">
-            <div class="ws-fields">
-              <FlexInput
-                v-if="editable"
-                control-type="select"
-                :model-value="form.Status"
-                :options="statusOptions"
-                :label="$translate('WORKSTATION_COL_STATUS')"
-                :disabled="busy"
-                :invalid="fieldError('Status') !== ''"
-                :error-text="fieldError('Status')"
-                @update:model-value="setStatus($event)"
-              />
-              <FlexInput v-else control-type="input" type="text" :model-value="$translate('WORKSTATION_STATUS_' + form.Status)" :placeholder="$translate('WORKSTATION_COL_STATUS')" :readonly="true" />
-            </div>
-          </FlexBox>
-
-          <!--
-            Drawing position, always read-only (FR-04, AC-66). Settings: hint to the Workstation mode, "Remove position" (FR-03, A-49).
-            Map (mode): "Change position" via the placement step and "Remove position" (ADR-015). No picker, no "Pick on map" (RV-15).
-          -->
-          <FlexBox :label="$translate('WORKSTATION_SECTION_POSITION')">
-            <div class="ws-fields">
+              <!--
+                Drawing position, always read-only (FR-04, AC-66). Settings: hint to the Workstation mode (FR-03).
+                Map (mode): "Change position", then a click on the map moves the point (ADR-015); a new workstation needs no button. No picker (RV-15).
+              -->
               <FlexInput
                 control-type="input"
                 type="text"
@@ -118,28 +71,23 @@
                 :invalid="positionInvalid || fieldError('Position') !== ''"
                 :error-text="fieldError('Position')"
               />
-              <FlexInput control-type="input" type="text" :model-value="form.Position === null ? $translate('WORKSTATION_NOT_PLACED') : $translate('WORKSTATION_PLACED')" :placeholder="$translate('WORKSTATION_COL_PLACED')" :readonly="true" />
 
               <FlexCallout v-if="positionInvalid" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }}</FlexCallout>
               <FlexCallout v-if="positionUnsaved" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_UNSAVED') }}</FlexCallout>
+              <template v-if="canChangePosition">
+                <FlexCallout v-if="isPickingPosition" tone="info" icon="icon-info">{{ $translate('WORKSTATION_MOVE_POSITION_HINT') }}</FlexCallout>
+                <div class="ws-actions">
+                  <FlexButton type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_MOVE_POSITION')" :state="busy || isPickingPosition ? 'Disabled' : 'Default'" :handle-click="startChangePosition" />
+                </div>
+              </template>
               <template v-if="isSettings && editable">
                 <FlexCallout v-if="noDrawing" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_NO_DRAWING') }}</FlexCallout>
                 <div v-else class="ws-actions">
                   <FlexButton type="Primary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
                 </div>
               </template>
-              <FlexCallout v-if="moveNoticeKey !== ''" tone="warning" icon="icon-warning">{{ $translate(moveNoticeKey) }}</FlexCallout>
 
-              <div v-if="canRemovePosition" class="ws-actions">
-                <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate('WORKSTATION_REMOVE_POSITION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="removePosition" />
-              </div>
-            </div>
-          </FlexBox>
-
-          <!-- Details (FR-08) -->
-          <FlexBox :label="$translate('WORKSTATION_SECTION_DETAILS')">
-            <div class="ws-fields">
-              <!-- @fsdev/input has no multi-line control: native textarea styled like FlexInput until AMF has one (OQ-F1 = a). -->
+              <!-- Description (FR-08). @fsdev/input has no multi-line control: native textarea styled like FlexInput until AMF has one (OQ-F1 = a). -->
               <div class="ws-textarea" :class="{ 'ws-textarea--invalid': fieldError('Description') !== '', 'ws-textarea--readonly': !editable }">
                 <label :for="ids.description" class="ws-textarea__label">{{ $translate('WORKSTATION_DESCRIPTION') }}</label>
                 <textarea
@@ -156,44 +104,63 @@
                 ></textarea>
                 <span v-if="fieldError('Description') !== ''" :id="ids.description + '-error'" class="ws-textarea__error">{{ fieldError('Description') }}</span>
               </div>
-
-              <FlexInput
-                v-if="editable"
-                control-type="input"
-                type="text"
-                :model-value="form.Responsible"
-                :placeholder="$translate('WORKSTATION_RESPONSIBLE')"
-                :disabled="busy"
-                :invalid="fieldError('Responsible') !== ''"
-                :error-text="fieldError('Responsible')"
-                @update:model-value="setText('Responsible', $event)"
-              />
-              <FlexInput v-else control-type="input" type="text" :model-value="form.Responsible || '-'" :placeholder="$translate('WORKSTATION_RESPONSIBLE')" :readonly="true" />
-
-              <div class="ws-textarea" :class="{ 'ws-textarea--invalid': fieldError('Notes') !== '', 'ws-textarea--readonly': !editable }">
-                <label :for="ids.notes" class="ws-textarea__label">{{ $translate('WORKSTATION_NOTES') }}</label>
-                <textarea
-                  :id="ids.notes"
-                  class="ws-textarea__control"
-                  :value="form.Notes"
-                  rows="4"
-                  :readonly="!editable"
-                  :placeholder="editable ? '' : '-'"
-                  :disabled="editable && busy"
-                  :aria-invalid="fieldError('Notes') !== ''"
-                  :aria-describedby="fieldError('Notes') !== '' ? ids.notes + '-error' : undefined"
-                  @input="setText('Notes', ($event.target as HTMLTextAreaElement).value)"
-                ></textarea>
-                <span v-if="fieldError('Notes') !== ''" :id="ids.notes + '-error'" class="ws-textarea__error">{{ fieldError('Notes') }}</span>
-              </div>
             </div>
           </FlexBox>
 
-          <!-- Audit (FR-09), read-only -->
+          <FlexCallout v-if="optionsState === 'error'" tone="warning" icon="icon-warning">
+            {{ $translate('WORKSTATION_OPTIONS_UNAVAILABLE') }}
+            <template #end>
+              <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RETRY')" :handle-click="reloadOptions" />
+            </template>
+          </FlexCallout>
+
+          <!-- Error data: the error codes of the EMT catalog used at this workstation. -->
+          <FlexBox :label="$translate('WORKSTATION_SECTION_ERROR_DATA')">
+            <div class="ws-fields">
+              <FlexInput
+                v-if="editable"
+                control-type="select"
+                :multiple="true"
+                :model-value="form.ErrorCodeIds"
+                :options="errorCodeOptions"
+                :label="$translate('WORKSTATION_ERROR_CODES')"
+                :is-filterable="true"
+                :is-collapse-tags="true"
+                :is-collapse-tags-tooltip="true"
+                :max-collapse-tags="4"
+                :disabled="busy || optionsState !== 'loaded'"
+                :invalid="fieldError('ErrorCodeIds') !== ''"
+                :error-text="fieldError('ErrorCodeIds')"
+                @update:model-value="setErrorCodes($event)"
+              />
+              <FlexInput v-else control-type="input" type="text" :model-value="errorCodesText" :placeholder="$translate('WORKSTATION_ERROR_CODES')" :readonly="true" />
+            </div>
+          </FlexBox>
+
+          <!-- User: who is working at this workstation right now. -->
+          <FlexBox :label="$translate('WORKSTATION_SECTION_USER')">
+            <div class="ws-fields">
+              <FlexInput
+                v-if="editable"
+                control-type="select"
+                :model-value="form.CurrentUserId"
+                :options="userOptions"
+                :label="$translate('WORKSTATION_CURRENT_USER')"
+                :is-filterable="true"
+                :disabled="busy || optionsState !== 'loaded'"
+                :invalid="fieldError('CurrentUserId') !== ''"
+                :error-text="fieldError('CurrentUserId')"
+                @update:model-value="setCurrentUser($event)"
+              />
+              <FlexInput v-else control-type="input" type="text" :model-value="currentUserText" :placeholder="$translate('WORKSTATION_CURRENT_USER')" :readonly="true" />
+            </div>
+          </FlexBox>
+
+          <!-- Audit (FR-09), read-only. The backend sends the current name; never the id (it is no name). -->
           <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_AUDIT')">
             <div class="ws-fields">
-              <FlexInput control-type="input" type="text" :model-value="auditText(detail.CreatedByName || detail.CreatedBy, detail.CreatedAt)" :placeholder="$translate('WORKSTATION_CREATED')" :readonly="true" />
-              <FlexInput control-type="input" type="text" :model-value="auditText(detail.ChangedByName || detail.ChangedBy, detail.ChangedAt)" :placeholder="$translate('WORKSTATION_CHANGED')" :readonly="true" />
+              <FlexInput control-type="input" type="text" :model-value="auditText(detail.CreatedByName, detail.CreatedAt)" :placeholder="$translate('WORKSTATION_CREATED')" :readonly="true" />
+              <FlexInput control-type="input" type="text" :model-value="auditText(detail.ChangedByName, detail.ChangedAt)" :placeholder="$translate('WORKSTATION_CHANGED')" :readonly="true" />
             </div>
           </FlexBox>
 
@@ -222,18 +189,17 @@ import { FlexCheckbox } from '@fsdev/checkbox';
 import 'element-plus/es/components/checkbox/style/css';
 import { mapGetters } from '@/stores/storeLib';
 import { formatDateTime, useTranslate } from '@/utils/format';
-import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STATUSES, WORKSTATION_STORE_KEY } from '../constants';
-import { getTypeName, getWorkstationConfig, useLocale } from '../config';
+import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
+import { getWorkstationConfig } from '../config';
 import { confirmDeleteWorkstation } from '../confirmDeleteWorkstation';
 import { closeWorkstationWindows, requestHallCatalog } from '../hostEvents';
-import { getPlacementDraft, takePlacementDraft } from '../placement/placementClient';
 import { buildLocationLabels, formatLocation, getPositionValidity, samePosition } from '../position';
 import { newWorkstationToken, sendWorkstationRequest } from '../requests';
 import { useWorkstationPermission } from '../useWorkstationPermission';
 import { setPendingMarker } from '../markerProvider';
-import { onFormPositionPicked, openWorkstationModeOnMap } from '../viewMode/workstationModeController';
-import type { IFuncResponseCreateWorkstation, IFuncResponseGetWorkstation, IFuncResponseUpdateWorkstation, IFuncWorkstationChanged } from '../messages';
-import type { HallCatalog, PlacementDraft, WorkstationDetail, WorkstationFormState, WorkstationPosition, WorkstationStatus, WorkstationValidationError, WorkstationWindowContext } from '../types';
+import { changePosition, isPickingPosition, onFormPositionPicked, openWorkstationModeOnMap } from '../viewMode/workstationModeController';
+import type { IFuncResponseCreateWorkstation, IFuncResponseGetWorkstation, IFuncResponseGetWorkstationOptions, IFuncResponseUpdateWorkstation, IFuncWorkstationChanged } from '../messages';
+import type { HallCatalog, WorkstationDetail, WorkstationErrorCodeOption, WorkstationFormState, WorkstationPosition, WorkstationUserOption, WorkstationValidationError, WorkstationWindowContext } from '../types';
 
 /**
  * Adaptive window of one workstation (FR-03); the props are the window's Options (07 §5.7). The same component is
@@ -244,18 +210,15 @@ const props = withDefaults(
   defineProps<{
     /** Workstation to show; empty creates a new one. */
     workstationId?: string;
-    /** 'settings': position read-only + hint + "Remove position"; 'map': also "Change position" and Delete. */
+    /** 'settings': position read-only + hint; 'map': also "Change position" and Delete. */
     context?: WorkstationWindowContext;
-    /** Map only: point picked in the placement step ("Add workstation", "Not placed"); put into the form, not saved yet. */
+    /** Map only: point picked in the placement step ("Add workstation"); put into the form, not saved yet. */
     position?: WorkstationPosition;
-    /** Map only: restore the form from this "Change position" draft of the store instead of loading it (07 §8). */
-    draftId?: string;
   }>(),
-  { workstationId: '', context: 'settings', position: undefined, draftId: '' },
+  { workstationId: '', context: 'settings', position: undefined },
 );
 
 const translate = useTranslate();
-const getLocale = useLocale();
 
 const canRead = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.READ);
 const canCreate = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE);
@@ -268,10 +231,10 @@ const { getCatalog, getLastChanged } = mapGetters<{
 }>(WORKSTATION_STORE_KEY);
 
 const uid = Math.random().toString(36).slice(2, 10);
-const ids = { description: `ws-description-${uid}`, notes: `ws-notes-${uid}` };
+const ids = { description: `ws-description-${uid}` };
 
 type LoadState = 'loading' | 'loaded' | 'notFound' | 'forbidden' | 'error';
-type TextField = 'Code' | 'Name' | 'Description' | 'Responsible' | 'Notes';
+type TextField = 'Code' | 'Description';
 
 const isNew = computed(() => props.workstationId === '');
 const isSettings = computed(() => props.context !== 'map');
@@ -287,20 +250,18 @@ const removed = ref(false);
 const validationErrors = ref<WorkstationValidationError[]>([]);
 const saveErrorKey = ref('');
 const conflictByName = ref<string | null>(null);
-/** "Change position" could not start (another placement step is running, BR-28). */
-const moveNoticeKey = ref('');
 
 /**
  * Idempotency (NFR-07, EX-17, EX-48): the ClientRequestId is kept while the same form is sent again (e.g. after
- * a timeout), so the backend answers with the first result instead of creating twice. Kept in the draft too.
+ * a timeout), so the backend answers with the first result instead of creating twice.
  */
 let saveToken: string | null = null;
 let saveSignature = '';
-/** Guards against answers of an older load (other row picked, other draft). */
+/** Guards against answers of an older load (other row picked). */
 let loadSequence = 0;
 
 function emptyForm(): WorkstationFormState {
-  return { Code: '', Name: '', TypeId: '', Status: 'Running', Active: true, Position: null, Description: '', Responsible: '', Notes: '' };
+  return { Code: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', Position: null, Description: '' };
 }
 
 /** Edit needs Edit (+Read); create needs Create (+Read); otherwise read-only (FR-03, EX-24, AC-104). */
@@ -331,24 +292,90 @@ const loadErrorKey = computed(() => {
 
 const conflictText = computed(() => translate('WORKSTATION_REASON_Conflict').replace('%name%', conflictByName.value ?? ''));
 
-const typeOptions = computed(() => {
-  const locale = getLocale();
-  const options = [{ value: '', name: translate('WORKSTATION_TYPE_NONE') }, ...(getWorkstationConfig()?.Types ?? []).map((type) => ({ value: type.Id, name: getTypeName(type.Id, locale) }))];
-  // A type removed from the config is still shown, so the stored value is not lost silently.
-  if (form.TypeId !== '' && !options.some((option) => option.value === form.TypeId)) {
-    options.push({ value: form.TypeId, name: form.TypeId });
+/** '' from the backend = UserManager does not know the user (the id is no name, so it is not shown). */
+function auditText(user: string, at: number): string {
+  return `${user || translate('WORKSTATION_UNKNOWN_USER')}, ${formatDateTime(at)}`;
+}
+
+/* ---------------- error codes / current user ---------------- */
+
+type OptionsState = 'loading' | 'loaded' | 'error';
+
+const optionsState = ref<OptionsState>('loading');
+const errorCodeChoices = ref<WorkstationErrorCodeOption[]>([]);
+const userChoices = ref<WorkstationUserOption[]>([]);
+
+/** Loaded once per window, also for read-only users (to show the code labels). */
+async function loadOptions() {
+  optionsState.value = 'loading';
+  const response = await sendWorkstationRequest<IFuncResponseGetWorkstationOptions>({ ID: WORKSTATION_MESSAGE_ID, funcGetWorkstationOptions: '' });
+  if (response.Successful === true) {
+    errorCodeChoices.value = response.ErrorCodes ?? [];
+    userChoices.value = response.Users ?? [];
+    optionsState.value = 'loaded';
+    return;
+  }
+  optionsState.value = 'error';
+}
+
+function reloadOptions() {
+  void loadOptions();
+}
+
+function errorCodeLabel(code: WorkstationErrorCodeOption): string {
+  const text = code.Title ? `${code.Code} – ${code.Title}` : code.Code;
+  return code.Active ? text : `${text} ${translate('WORKSTATION_ERROR_CODE_INACTIVE')}`;
+}
+
+/** Active codes, plus the ones the workstation already has (a deactivated or removed code stays visible until it is taken out). */
+const errorCodeOptions = computed(() => {
+  const options = errorCodeChoices.value.filter((code) => code.Active || form.ErrorCodeIds.includes(code.ErrorCodeId)).map((code) => ({ value: code.ErrorCodeId, name: errorCodeLabel(code) }));
+  if (optionsState.value === 'loaded') {
+    for (const id of form.ErrorCodeIds) {
+      if (!errorCodeChoices.value.some((code) => code.ErrorCodeId === id)) {
+        options.push({ value: id, name: translate('WORKSTATION_ERROR_CODE_REMOVED') });
+      }
+    }
   }
   return options;
 });
 
-const statusOptions = computed(() => WORKSTATION_STATUSES.map((status) => ({ value: status, name: translate('WORKSTATION_STATUS_' + status) })));
+const errorCodesText = computed(() => {
+  if (form.ErrorCodeIds.length === 0) {
+    return '-';
+  }
+  return form.ErrorCodeIds.map((id) => {
+    const code = errorCodeChoices.value.find((choice) => choice.ErrorCodeId === id);
+    return code !== undefined ? errorCodeLabel(code) : translate('WORKSTATION_ERROR_CODE_REMOVED');
+  }).join(', ');
+});
 
-function typeName(typeId: string): string {
-  return getTypeName(typeId, getLocale());
+/** "No user" first; a stored user UserManager no longer lists stays selectable with the name the backend sent. */
+const userOptions = computed(() => {
+  const options = [{ value: '', name: translate('WORKSTATION_NO_USER') }, ...userChoices.value.map((user) => ({ value: user.UserId, name: user.DisplayName }))];
+  if (form.CurrentUserId !== '' && !userChoices.value.some((user) => user.UserId === form.CurrentUserId)) {
+    const name = form.CurrentUserId === detail.value?.CurrentUserId ? detail.value.CurrentUserName : '';
+    options.push({ value: form.CurrentUserId, name: name || translate('WORKSTATION_UNKNOWN_USER') });
+  }
+  return options;
+});
+
+const currentUserText = computed(() => {
+  if (form.CurrentUserId === '') {
+    return translate('WORKSTATION_NO_USER');
+  }
+  const listed = userChoices.value.find((user) => user.UserId === form.CurrentUserId)?.DisplayName;
+  return listed || detail.value?.CurrentUserName || translate('WORKSTATION_UNKNOWN_USER');
+});
+
+function setErrorCodes(value: unknown) {
+  form.ErrorCodeIds = Array.isArray(value) ? value.map((id) => String(id)) : [];
+  dirty.value = true;
 }
 
-function auditText(user: string, at: number): string {
-  return `${user || '-'}, ${formatDateTime(at)}`;
+function setCurrentUser(value: unknown) {
+  form.CurrentUserId = value === null || value === undefined ? '' : String(value);
+  dirty.value = true;
 }
 
 /* ---------------- position ---------------- */
@@ -375,17 +402,21 @@ const locationValue = computed(() => {
   return formatLocation(labels.hallLabel, labels.floorLabel);
 });
 
-/** The position differs from the stored one (picked in the mode or removed) and is not saved yet (A-46, AC-105, AC-107). */
+/** The position differs from the stored one (picked in the mode) and is not saved yet (A-46, AC-105). */
 const positionUnsaved = computed(() => editable.value && !samePosition(form.Position, detail.value?.Position ?? null));
-
-/**
- * "Remove position": Settings only, existing workstation with a position (A-49). On the map there is neither
- * "Change position" nor "Remove position": a click on the map moves the point of the open form.
- */
-const canRemovePosition = computed(() => isSettings.value && editable.value && !isNew.value && form.Position !== null);
 
 /** Delete in the form of the mode only (A-48, AC-108); Settings deletes from the table (A-25). */
 const canDeleteHere = computed(() => !isSettings.value && !isNew.value && canDelete.value && loadState.value === 'loaded' && !removed.value);
+
+/** "Change position": form on the map, existing workstation (a new one takes every click on the map anyway). */
+const canChangePosition = computed(() => !isSettings.value && !isNew.value && editable.value);
+
+function startChangePosition() {
+  if (!canChangePosition.value || busy.value) {
+    return;
+  }
+  changePosition(props.workstationId);
+}
 
 /** Settings: go to the Visualization page in the Workstation mode (the window closes). */
 function openInVisualization() {
@@ -409,8 +440,9 @@ const pendingMarker = computed(() => {
 watch(pendingMarker, (pending) => setPendingMarker(pending, pendingOwner), { immediate: true });
 
 /**
- * Map, new or existing workstation: while the form is open, a click on the map moves its point (the mode
- * controller keeps a placement step running). Saved only with Save; closing the form drops it.
+ * Map: while the mode controller runs a placement step for this form (new workstation: as long as it is open;
+ * existing one: after "Change position"), a click on the map moves its point. Saved only with Save; closing the
+ * form drops it.
  */
 const stopFormPositionPicked = !isSettings.value
   ? onFormPositionPicked((position) => {
@@ -418,7 +450,6 @@ const stopFormPositionPicked = !isSettings.value
         return;
       }
       form.Position = { ...position };
-      moveNoticeKey.value = '';
       dirty.value = true;
     })
   : null;
@@ -428,57 +459,12 @@ onBeforeUnmount(() => {
   setPendingMarker(null, pendingOwner);
 });
 
-function removePosition() {
-  form.Position = null;
-  moveNoticeKey.value = '';
-  dirty.value = true;
-}
-
 /** Delete with the confirmation of EMT (FR-07, BR-08, A-48); the form closes after the deletion. */
 function deleteWorkstation() {
   if (!canDeleteHere.value || busy.value) {
     return;
   }
   confirmDeleteWorkstation(props.workstationId, form.Code, closeWorkstationWindows);
-}
-
-/** The draft meant for this form (same `draftId` and workstation), taken out of the store; null otherwise. */
-function takeDraftForThisWindow(): PlacementDraft | null {
-  if (props.draftId === '') {
-    return null;
-  }
-  const pending = getPlacementDraft();
-  if (pending === null || pending.draftId !== props.draftId || pending.workstationId !== props.workstationId) {
-    return null;
-  }
-  const draft = takePlacementDraft(props.draftId);
-  // Create/Edit lost in the meantime: the draft could not be saved any more, so the stored data is shown.
-  const allowed = isNew.value ? canCreate.value : canEdit.value;
-  return draft !== null && allowed ? draft : null;
-}
-
-/**
- * ADR-015: the form comes back exactly as it was (plus the picked point). The draft's Version stays the
- * ExpectedVersion, so a change by someone else ends in Conflict on Save (BR-13, AC-94); `funcGetWorkstation`
- * only finds out whether the workstation was deleted meanwhile (EX-42, AC-95).
- */
-async function restoreFromDraft(draft: PlacementDraft, sequence: number) {
-  Object.assign(form, { ...draft.form, Position: draft.form.Position === null ? null : { ...draft.form.Position } });
-  detail.value = draft.detail ?? undefined;
-  saveToken = draft.saveToken;
-  saveSignature = draft.saveSignature;
-  dirty.value = draft.dirty;
-  loadState.value = 'loaded';
-  if (isNew.value) {
-    return;
-  }
-  const response = await sendWorkstationRequest<IFuncResponseGetWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcGetWorkstation: '' }, draft.workstationId);
-  if (sequence !== loadSequence) {
-    return;
-  }
-  if (response.Successful !== true && response.Reason === 'NotFound') {
-    removed.value = true;
-  }
 }
 
 /** Map: the point picked in the placement step goes into the form, marked as not saved (AC-105, AC-79). */
@@ -494,21 +480,17 @@ function applyPickedPosition() {
 
 function fillForm(value: WorkstationDetail) {
   form.Code = value.Code;
-  form.Name = value.Name;
-  form.TypeId = value.TypeId ?? '';
-  form.Status = value.Status;
   form.Active = value.Active;
   form.Position = value.Position ?? null;
   form.Description = value.Description ?? '';
-  form.Responsible = value.Responsible ?? '';
-  form.Notes = value.Notes ?? '';
+  form.ErrorCodeIds = [...(value.ErrorCodeIds ?? [])];
+  form.CurrentUserId = value.CurrentUserId ?? '';
 }
 
 function resetState() {
   validationErrors.value = [];
   saveErrorKey.value = '';
   conflictByName.value = null;
-  moveNoticeKey.value = '';
   dirty.value = false;
   removed.value = false;
   saveToken = null;
@@ -520,24 +502,12 @@ function setText(field: TextField, value: unknown) {
   dirty.value = true;
 }
 
-function setTypeId(value: unknown) {
-  form.TypeId = value === null || value === undefined ? '' : String(value);
-  dirty.value = true;
-}
-
-function setStatus(value: unknown) {
-  if ((WORKSTATION_STATUSES as readonly string[]).includes(String(value))) {
-    form.Status = value as WorkstationStatus;
-    dirty.value = true;
-  }
-}
-
 function setActive(value: boolean) {
   form.Active = value;
   dirty.value = true;
 }
 
-const FIELDS = ['Code', 'Name', 'TypeId', 'Status', 'Position', 'Description', 'Responsible', 'Notes'];
+const FIELDS = ['Code', 'Position', 'Description', 'ErrorCodeIds', 'CurrentUserId'];
 
 function fieldError(field: string): string {
   const found = validationErrors.value.find((error) => error.Field === field);
@@ -558,20 +528,8 @@ function validate(): WorkstationValidationError[] {
       errors.push({ Field: 'Code', MessageKey: 'WORKSTATION_CODE_FORMAT' });
     }
   }
-  const name = form.Name.trim();
-  if (name === '') {
-    errors.push({ Field: 'Name', MessageKey: 'WORKSTATION_NAME_REQUIRED' });
-  } else if (name.length > WORKSTATION_LIMITS.NAME_MAX) {
-    errors.push({ Field: 'Name', MessageKey: 'WORKSTATION_NAME_TOO_LONG' });
-  }
   if (form.Description.trim().length > WORKSTATION_LIMITS.DESCRIPTION_MAX) {
     errors.push({ Field: 'Description', MessageKey: 'WORKSTATION_DESCRIPTION_TOO_LONG' });
-  }
-  if (form.Responsible.trim().length > WORKSTATION_LIMITS.RESPONSIBLE_MAX) {
-    errors.push({ Field: 'Responsible', MessageKey: 'WORKSTATION_RESPONSIBLE_TOO_LONG' });
-  }
-  if (form.Notes.trim().length > WORKSTATION_LIMITS.NOTES_MAX) {
-    errors.push({ Field: 'Notes', MessageKey: 'WORKSTATION_NOTES_TOO_LONG' });
   }
   return errors;
 }
@@ -581,12 +539,6 @@ function validate(): WorkstationValidationError[] {
 async function load() {
   resetState();
   const sequence = ++loadSequence;
-
-  const draft = takeDraftForThisWindow();
-  if (draft !== null) {
-    await restoreFromDraft(draft, sequence);
-    return;
-  }
 
   if (isNew.value) {
     detail.value = undefined;
@@ -604,7 +556,7 @@ async function load() {
   if (response.Successful === true && response.Workstation !== undefined) {
     detail.value = response.Workstation;
     fillForm(response.Workstation);
-    // "Not placed": details loaded first, then the picked point on top (ADR-015).
+    // Details loaded first, then the picked point on top (ADR-015).
     applyPickedPosition();
     loadState.value = 'loaded';
     return;
@@ -619,14 +571,11 @@ function reload() {
 
 function buildPayload() {
   return {
-    Name: form.Name.trim(),
-    TypeId: form.TypeId,
-    Status: form.Status,
     Active: form.Active,
     Position: form.Position,
     Description: form.Description.trim(),
-    Responsible: form.Responsible.trim(),
-    Notes: form.Notes.trim(),
+    ErrorCodeIds: [...form.ErrorCodeIds],
+    CurrentUserId: form.CurrentUserId === '' ? null : form.CurrentUserId,
   };
 }
 
@@ -698,11 +647,14 @@ onMounted(() => {
     requestHallCatalog();
   }
   void load();
+  if (canRead.value) {
+    void loadOptions();
+  }
 });
 
 /** The window may stay open while another table row is picked; then it shows that one. */
 watch(
-  () => [props.workstationId, props.draftId, props.context, props.position],
+  () => [props.workstationId, props.context, props.position],
   () => void load(),
 );
 

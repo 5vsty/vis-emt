@@ -1,23 +1,23 @@
+import { readonly, ref } from 'vue';
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
-import { closeOverlay, failedResponse, showOverlay } from '@fsdev/overlay';
+import { failedResponse } from '@fsdev/overlay';
 import { MAP_CONTEXT_EVENTS, WORKSTATION_ACTION_BUTTONS, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY, WORKSTATION_VIEW_MODE } from '../constants';
 import { closeWorkstationWindows, emitChangeMode, openWorkstationWindow, requestHallCatalog, requestMapContext, switchToVisualizationPage } from '../hostEvents';
 import { onMarkerClicked, setMarkerMode } from '../markerProvider';
-import { beginPlacement, cancelPlacement, cloneForm, getActivePlacementSessionId, newPlacementId } from '../placement/placementClient';
-import { fromPickedPosition, toPlacementCurrent } from '../position';
+import { beginPlacement, cancelPlacement, getActivePlacementSessionId, newPlacementId } from '../placement/placementClient';
+import { fromPickedPosition } from '../position';
 import { hasWorkstationPermission } from '../useWorkstationPermission';
-import UnplacedWorkstationList from '../components/UnplacedWorkstationList.vue';
-import { canRequestMove, initialWorkstationModeState, reduceWorkstationMode, type ModePermissions, type WorkstationModeEffect, type WorkstationModeEvent, type WorkstationModeState } from './workstationModeState';
+import { initialWorkstationModeState, reduceWorkstationMode, type ModePermissions, type WorkstationModeEffect, type WorkstationModeEvent, type WorkstationModeState } from './workstationModeState';
 import { applyActionButtons, buildActionButtons, buildWorkstationViewMode, readRouteViewMode, registerWorkstationViewMode, type WorkstationViewMode } from './workstationViewMode';
 import type { IFuncWorkstationChanged } from '../messages';
 import type { SnapshotState } from '../store';
-import type { MapContext, PlacementCurrent, PlacementDraft, WorkstationDetail, WorkstationFormState, WorkstationPosition, WorkstationSummary } from '../types';
+import type { MapContext, WorkstationPosition, WorkstationSummary } from '../types';
 
 /**
  * Wires the Workstation mode (05 ADR-012, ADR-014, ADR-015) to the eventbus, the store and the shell: map
  * context (07 §5.3), view mode registration and action buttons (§5.6), marker clicks (§5.1), placement step
- * (§5.4), form = adaptive window (§5.7), "Not placed" overlay. The rules are in the pure `workstationModeState.ts`.
+ * (§5.4), form = adaptive window (§5.7). The rules are in the pure `workstationModeState.ts`.
  * A failure here is logged and must not take EMT down.
  */
 
@@ -28,6 +28,8 @@ let state: WorkstationModeState = initialWorkstationModeState(null);
 let registeredViewMode: WorkstationViewMode | undefined;
 let processing = false;
 const queue: WorkstationModeEvent[] = [];
+/** Reactive copy of `state.picking !== null` for the form. */
+const picking = ref(false);
 
 function readPermissions(): ModePermissions {
   return {
@@ -68,6 +70,7 @@ function dispatch(event: WorkstationModeEvent) {
       try {
         const result = reduceWorkstationMode(state, next);
         state = result.state;
+        picking.value = state.picking !== null;
         effects = result.effects;
       } catch (error) {
         console.error(`${LOG_PREFIX} ${next.type} failed`, error);
@@ -92,38 +95,21 @@ function onActionButton(name: string) {
   }
 }
 
-/** Called by the "Not placed" list when the user picks a workstation. */
-function chooseUnplaced(workstationId: string, label: string) {
-  dispatch({ type: 'unplacedChosen', sessionId: newPlacementId(), workstationId, label });
-}
-
-/** Called by the "Not placed" list when it unmounts (overlay closed by button, Escape or `closeOverlay`). */
-function unplacedClosed() {
-  dispatch({ type: 'unplacedClosed' });
-}
-
-/** Existing workstation without a banner label (update on the map): "code · name" from the store. */
-function resolveSubject(effect: Extract<WorkstationModeEffect, { type: 'startPicking' }>): { subject: { id: string | null; label: string }; current: PlacementCurrent | null } {
-  if (effect.subject.id === null || effect.subject.label !== '') {
-    return { subject: effect.subject, current: effect.current };
+/** Existing workstation without a banner label (update on the map): the code from the store. */
+function resolveSubject(subject: { id: string | null; label: string }): { id: string | null; label: string } {
+  if (subject.id === null || subject.label !== '') {
+    return subject;
   }
   const workstations = (store.getters[`${WORKSTATION_STORE_KEY}/getWorkstations`] as WorkstationSummary[] | undefined) ?? [];
-  const summary = workstations.find((ws) => ws.Id === effect.subject.id);
-  if (summary === undefined) {
-    return { subject: effect.subject, current: effect.current };
-  }
-  const name = summary.Name.trim();
-  // No `current`: Visualization would bring its hall into view (zoom/pan) at every step start.
-  return { subject: { id: effect.subject.id, label: name === '' ? summary.Code : `${summary.Code} · ${name}` }, current: effect.current };
+  const summary = workstations.find((ws) => ws.Id === subject.id);
+  return summary === undefined ? subject : { id: subject.id, label: summary.Code };
 }
 
 function startPicking(effect: Extract<WorkstationModeEffect, { type: 'startPicking' }>) {
-  const { subject, current } = resolveSubject(effect);
   const begun = beginPlacement({
     sessionId: effect.sessionId,
     entry: effect.entry,
-    subject,
-    current,
+    subject: resolveSubject(effect.subject),
     requiredPermission: effect.requires === 'create' ? WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE : WORKSTATION_PERMISSIONS.PERMISSIONS.EDIT,
     onEnded: (outcome) => dispatch({ type: 'pickingEnded', sessionId: outcome.sessionId, reason: outcome.reason, rejectReason: outcome.rejectReason, position: fromPickedPosition(outcome.position), nextSessionId: newPlacementId() }),
   });
@@ -133,7 +119,7 @@ function startPicking(effect: Extract<WorkstationModeEffect, { type: 'startPicki
   }
 }
 
-/** The open form of a new workstation listens for points clicked on the map while it is open. */
+/** The open form of the mode listens for the points clicked on the map. */
 type FormPositionListener = (position: WorkstationPosition) => void;
 let formPositionListener: FormPositionListener | null = null;
 
@@ -172,7 +158,6 @@ function runEffect(effect: WorkstationModeEffect) {
       openWorkstationWindow(effect.workstationId, {
         context: 'map',
         position: effect.position,
-        draftId: effect.draftId ?? undefined,
         onClose: () => dispatch({ type: 'formClosed', formId }),
       });
       break;
@@ -182,23 +167,6 @@ function runEffect(effect: WorkstationModeEffect) {
       break;
     case 'cancelPicking':
       cancelPlacement(effect.sessionId);
-      break;
-    case 'openUnplaced':
-      showOverlay({
-        title: 'WORKSTATION_UNPLACED_TITLE',
-        description: 'WORKSTATION_UNPLACED_DESCRIPTION',
-        content: UnplacedWorkstationList,
-        contentProps: { chooseHandler: chooseUnplaced, closedHandler: unplacedClosed },
-      });
-      break;
-    case 'closeUnplaced':
-      closeOverlay();
-      break;
-    case 'dropDraft':
-      store.commit(`${WORKSTATION_STORE_KEY}/clearPlacementDraft`);
-      break;
-    case 'applyDraftPosition':
-      store.commit(`${WORKSTATION_STORE_KEY}/setPlacementDraftPosition`, { draftId: effect.draftId, position: effect.position });
       break;
     case 'repositionForm':
       formPositionListener?.({ ...effect.position });
@@ -211,46 +179,12 @@ function runEffect(effect: WorkstationModeEffect) {
 
 /* ---------------- API for the form ---------------- */
 
-export interface MoveRequestInput {
-  /** '' = new workstation. */
-  workstationId: string;
-  form: WorkstationFormState;
-  detail: WorkstationDetail | null;
-  saveToken: string | null;
-  saveSignature: string;
-  dirty: boolean;
-  /** Banner subject: "code · name", or the text for a new workstation. */
-  subjectLabel: string;
-}
+/** True while a placement step runs, i.e. a click on the map takes a point. */
+export const isPickingPosition = readonly(picking);
 
-/** True while the form in the mode can offer "Change position" (in the mode, no step running, permission). */
-export function canChangePositionNow(isNew: boolean): boolean {
-  return canRequestMove(state, isNew);
-}
-
-/**
- * "Change position" (ADR-015): the form content goes into the store as draft, the form closes, the placement
- * step starts; afterwards the form is opened again from the draft. Nothing is sent to the backend (RV-18).
- * Returns false when not possible now (another step running, not in the mode, permission).
- */
-export function requestMovePosition(input: MoveRequestInput): boolean {
-  if (!canRequestMove(state, input.workstationId === '')) {
-    return false;
-  }
-  const sessionId = newPlacementId();
-  const draft: PlacementDraft = {
-    draftId: newPlacementId(),
-    sessionId,
-    workstationId: input.workstationId,
-    form: cloneForm(input.form),
-    detail: input.detail === null ? null : { ...input.detail, Position: input.detail.Position === null ? null : { ...input.detail.Position } },
-    saveToken: input.saveToken,
-    saveSignature: input.saveSignature,
-    dirty: input.dirty,
-  };
-  store.commit(`${WORKSTATION_STORE_KEY}/setPlacementDraft`, draft);
-  dispatch({ type: 'moveRequested', sessionId, draftId: draft.draftId, workstationId: input.workstationId, label: input.subjectLabel, current: toPlacementCurrent(input.form.Position) });
-  return true;
+/** "Change position" of the open form of an existing workstation: from now on a click on the map moves its point. */
+export function changePosition(workstationId: string) {
+  dispatch({ type: 'changePositionClicked', workstationId, sessionId: newPlacementId() });
 }
 
 /**
@@ -277,7 +211,7 @@ export function startWorkstationModeController(search: string) {
   started = true;
   state = initialWorkstationModeState(readRouteViewMode(search), readPermissions(), isDataAvailable());
 
-  onMarkerClicked((workstationId) => dispatch({ type: 'markerClicked', workstationId, sessionId: newPlacementId() }));
+  onMarkerClicked((workstationId) => dispatch({ type: 'markerClicked', workstationId }));
 
   getEventBus().on(MAP_CONTEXT_EVENTS.CONTEXT, ((payload: unknown) => {
     const ctx = toMapContext(payload);

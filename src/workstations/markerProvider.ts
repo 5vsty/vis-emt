@@ -4,7 +4,7 @@ import { MARKER_LAYER_EVENTS, WORKSTATION_MARKER_COALESCE_MS, WORKSTATION_MARKER
 import { buildMarkerLayer, initialMarkerLayerState, reduceMarkerLayer, toMarkers, withPendingMarker, type MarkerLayerEvent, type MarkerLayerState, type PendingMarker } from './markerLayerState';
 import { hasWorkstationPermission } from './useWorkstationPermission';
 import type { SnapshotState } from './store';
-import type { HallCatalog, WorkstationModuleConfig, WorkstationSummary } from './types';
+import type { HallCatalog, WorkstationSummary } from './types';
 
 /**
  * Provider side of the marker layer contract with Visualization gen-1 (07 §5.1, §5.2), over the shared
@@ -17,7 +17,6 @@ import type { HallCatalog, WorkstationModuleConfig, WorkstationSummary } from '.
 const LOG_PREFIX = '[Emt][Workstations][Markers]';
 
 let started = false;
-let workstationConfig: WorkstationModuleConfig | undefined;
 let layerState: MarkerLayerState = initialMarkerLayerState();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 /** Ids of the markers of the last SET; a click on another id is ignored. */
@@ -42,7 +41,7 @@ function canRead(): boolean {
 }
 
 function emitSet(withMarkers: boolean) {
-  const markers = withMarkers ? withPendingMarker(toMarkers(getWorkstations(), workstationConfig?.Types), pendingMarker) : [];
+  const markers = withMarkers ? withPendingMarker(toMarkers(getWorkstations()), pendingMarker) : [];
   const layer = buildMarkerLayer({ withMarkers, dataUnavailable: isDataUnavailable(), markers });
   publishedMarkerIds = new Set(layer.markers.map((marker) => marker.id));
   getEventBus().emit(MARKER_LAYER_EVENTS.SET, layer);
@@ -144,12 +143,11 @@ function onHallCatalog(payload: HallCatalog | undefined) {
   store.commit(`${WORKSTATION_STORE_KEY}/setCatalog`, payload);
 }
 
-export function startMarkerProvider(config: WorkstationModuleConfig) {
+export function startMarkerProvider() {
   if (started) {
     return;
   }
   started = true;
-  workstationConfig = config;
 
   const bus = getEventBus();
   bus.on(MARKER_LAYER_EVENTS.REQUEST, onLayerRequest);

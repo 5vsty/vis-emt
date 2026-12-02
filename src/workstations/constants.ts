@@ -44,7 +44,10 @@ export const WORKSTATION_MARKER_LAYER_ID = '6c3043e3-f8aa-4a12-8a2f-27c58a50ccf8
 /** Marker of the point picked for the open form, not saved yet (new workstation or changed position); not clickable. */
 export const WORKSTATION_PENDING_MARKER_ID = 'workstation-pending-position';
 
-/** Colour of the pending marker (differs from the status colours). */
+/** Colour of the stored workstation markers. */
+export const WORKSTATION_MARKER_COLOR = '#00897B';
+
+/** Colour of the pending marker (differs from the colour of the stored markers). */
 export const WORKSTATION_PENDING_MARKER_COLOR = '#D32F2F';
 
 /** Menu key of the Visualization page (`LocationOverview`), target of `EVENT_PAGE_SWITCH` from Settings. */
@@ -70,7 +73,7 @@ export const WORKSTATION_VIEW_MODE_STATUS_CLASS = 'maintenance-0';
 /**
  * Action buttons of the mode (07 §5.6); `name` and the optional `title` are translation keys. Icon = the monitor
  * glyph of the markers. `showInViewModeMenu`: also shown in the header of the view mode menu (Visualization).
- * No "Not placed" button: a position is required for every workstation.
+ * A position is required for every workstation: it is picked right when the workstation is added.
  */
 export const WORKSTATION_ACTION_BUTTONS = {
   ADD: { name: 'WORKSTATION_MODE_ADD', icon: 'icon-monitor', title: 'WORKSTATION_MODE_ADD', showInViewModeMenu: true },
@@ -165,22 +168,10 @@ export const WORKSTATION_HOST_EVENTS = {
   CONNECTED: 'CONNECTED',
 } as const;
 
-export const WORKSTATION_STATUSES = ['Running', 'Stopped', 'Maintenance'] as const;
-
-/** Status colours of the markers and the table badge (05 § Frontend; final choice at UI review, NFR-09). */
-export const WORKSTATION_STATUS_COLORS: Record<(typeof WORKSTATION_STATUSES)[number], string> = {
-  Running: '#00897B',
-  Maintenance: '#1E63B4',
-  Stopped: '#616161',
-};
-
 /** Field limits, same as the server rules (07 §3.3). */
 export const WORKSTATION_LIMITS = {
   CODE_PATTERN: /^[A-Za-z0-9_-]{1,20}$/,
-  NAME_MAX: 100,
   DESCRIPTION_MAX: 1000,
-  RESPONSIBLE_MAX: 100,
-  NOTES_MAX: 2000,
 } as const;
 
 /** Request timeout in milliseconds; a request without answer resolves as Reason Unavailable. */

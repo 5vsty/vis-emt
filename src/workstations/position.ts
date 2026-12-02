@@ -1,4 +1,4 @@
-import type { HallCatalog, PlacementCurrent, PlacementPosition, WorkstationModuleConfig, WorkstationPosition } from './types';
+import type { HallCatalog, PlacementPosition, WorkstationModuleConfig, WorkstationPosition } from './types';
 
 /**
  * Position helpers (05 ADR-004, 07 §3.5, §5.3). The backend does not check geometry; the frontend
@@ -101,14 +101,6 @@ export function samePosition(a: WorkstationPosition | null | undefined, b: Works
     return (a ?? null) === (b ?? null);
   }
   return a.X === b.X && a.Y === b.Y && a.Z === b.Z && a.Hall === b.Hall && a.Floor === b.Floor && a.FloorRange === b.FloorRange;
-}
-
-/** Message position (PascalCase) -> `PlacementRequest.current` (camelCase, 07 §5.4); null when not placed. */
-export function toPlacementCurrent(position: WorkstationPosition | null | undefined): PlacementCurrent | null {
-  if (position === null || position === undefined) {
-    return null;
-  }
-  return { x: position.X, y: position.Y, z: position.Z, hall: position.Hall, floor: position.Floor };
 }
 
 /** Placement result (camelCase, 07 §5.4 `PlacementPosition`) -> message position (PascalCase, 07 §3.2). */

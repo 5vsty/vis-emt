@@ -1,11 +1,11 @@
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { v4 as uuidv4 } from 'uuid';
-import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, WORKSTATION_STORE_KEY, WORKSTATION_VIEW_MODE, type WorkstationPermission } from '../constants';
+import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, WORKSTATION_VIEW_MODE, type WorkstationPermission } from '../constants';
 import { getWorkstationConfig } from '../config';
 import { hasWorkstationPermission } from '../useWorkstationPermission';
 import { initialPlacementClientState, needsPlacementTimer, reducePlacementClient, type PlacementClientEffect, type PlacementClientEvent, type PlacementClientState, type PlacementOutcome } from './placementClientState';
-import type { PlacementCurrent, PlacementDraft, PlacementEntry, PlacementPosition, WorkstationFormState } from '../types';
+import type { PlacementEntry, PlacementPosition } from '../types';
 
 export type { PlacementOutcome } from './placementClientState';
 
@@ -13,8 +13,8 @@ export type { PlacementOutcome } from './placementClientState';
  * Provider side of the placement step in the Workstation mode (07 §5.4 v0.7, 05 ADR-014): correlation by
  * `sessionId`, START, STARTED/REJECTED (5 s guard), CONFIRMED (once), ENDED, CANCEL. The rules live in the
  * pure `placementClientState.ts`; this file wires them to the shared eventbus, a timer and the permissions.
- * Nothing is sent to the backend during the step (BR-14 (d), RV-18). The flows (add / move / unplaced) are in
- * the mode controller; the "Change position" draft helpers are here because the window uses them too.
+ * Nothing is sent to the backend during the step (BR-14 (d), RV-18). The flows (add / move) are in
+ * the mode controller.
  */
 
 const LOG_PREFIX = '[Emt][Workstations][Placement]';
@@ -31,9 +31,8 @@ export interface BeginPlacementOptions extends PlacementSessionHandlers {
   sessionId?: string;
   entry: PlacementEntry;
   subject: { id: string | null; label: string };
-  current: PlacementCurrent | null;
   /**
-   * Permission the entry needs besides Read (add: Create; move/unplaced: Edit, move of a new form: Create).
+   * Permission the entry needs besides Read (add: Create; move: Edit, move of a new form: Create).
    * Checked when beginning and while the session runs (lost ⇒ CANCEL). FR-15.
    */
   requiredPermission: WorkstationPermission;
@@ -165,7 +164,8 @@ export function beginPlacement(options: BeginPlacementOptions): string | null {
       viewMode: WORKSTATION_VIEW_MODE,
       entry: options.entry,
       subject: { id: options.subject.id, label: options.subject.label },
-      current: options.current,
+      // Never set: Visualization would bring its hall into view (zoom/pan) at every step start.
+      current: null,
       confirmLabel: WORKSTATION_PLACEMENT_CONFIRM_LABEL,
       hallLabels: config?.HallLabels ?? {},
       floorLabels: config?.FloorLabels ?? {},
@@ -183,29 +183,4 @@ export function beginPlacement(options: BeginPlacementOptions): string | null {
 /** The provider gives up the session (07 §5.4 CANCEL). Without id: whatever session runs. */
 export function cancelPlacement(sessionId?: string) {
   dispatch({ type: 'cancel', sessionId });
-}
-
-/* ---------------- "Change position" draft (07 §8, ADR-015) ---------------- */
-
-export function cloneForm(form: WorkstationFormState): WorkstationFormState {
-  return { ...form, Position: form.Position === null ? null : { ...form.Position } };
-}
-
-/** The draft, if any (read only; the form takes it with `takePlacementDraft`). */
-export function getPlacementDraft(): PlacementDraft | null {
-  return (store.getters[`${WORKSTATION_STORE_KEY}/getPlacementDraft`] as PlacementDraft | null | undefined) ?? null;
-}
-
-/**
- * For the form opened with `draftId`: returns a copy of the draft and removes it from the store, or null
- * if the id does not match (e.g. reload, other draft) or its session is still running.
- */
-export function takePlacementDraft(draftId: string): PlacementDraft | null {
-  const draft = getPlacementDraft();
-  if (draft === null || draft.draftId !== draftId || draft.sessionId === getActivePlacementSessionId()) {
-    return null;
-  }
-  const copy: PlacementDraft = { ...draft, form: cloneForm(draft.form), detail: draft.detail === null ? null : { ...draft.detail } };
-  store.commit(`${WORKSTATION_STORE_KEY}/clearPlacementDraft`, draftId);
-  return copy;
 }

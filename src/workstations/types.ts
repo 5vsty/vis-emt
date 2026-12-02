@@ -1,23 +1,11 @@
-import type { WORKSTATION_STATUSES } from './constants';
-
 /** Block `Workstation` of the EMT module config (07 §7). */
 export interface WorkstationModuleConfig {
   Enabled: boolean;
-  Types?: WorkstationTypeConfig[];
   /** Drawing hall name -> label, e.g. { "Halle102": "Hall 2" }. */
   HallLabels?: Record<string, string>;
   /** Drawing hall name -> floor index -> label, e.g. { "Halle102": { "1": "OG" } }. */
   FloorLabels?: Record<string, Record<string, string>>;
 }
-
-export interface WorkstationTypeConfig {
-  Id: string;
-  /** Language code -> name. */
-  Name: Record<string, string>;
-  Icon: string;
-}
-
-export type WorkstationStatus = (typeof WORKSTATION_STATUSES)[number];
 
 export type WorkstationChangeType = 'Created' | 'Updated' | 'Deleted';
 
@@ -37,10 +25,6 @@ export interface WorkstationPosition {
 export interface WorkstationSummary {
   Id: string;
   Code: string;
-  Name: string;
-  /** '' = no type. */
-  TypeId: string;
-  Status: WorkstationStatus;
   Active: boolean;
   /** null = not placed on the drawing. */
   Position: WorkstationPosition | null;
@@ -52,9 +36,14 @@ export interface WorkstationSummary {
 
 export interface WorkstationDetail extends WorkstationSummary {
   Description: string;
-  Responsible: string;
-  Notes: string;
+  /** Ids of the catalog error codes used at the workstation. */
+  ErrorCodeIds: string[];
+  /** The user currently working at the workstation; null = nobody. */
+  CurrentUserId: string | null;
+  /** Looked up by the backend when read; '' when nobody or unknown. */
+  CurrentUserName: string;
   CreatedBy: string;
+  /** Looked up by the backend when read; '' when UserManager does not know the user (never the id). */
   CreatedByName: string;
   /** Epoch ms UTC. */
   CreatedAt: number;
@@ -82,10 +71,7 @@ export interface Marker {
   floor: number;
   /** Code. */
   label: string;
-  /** Name. */
-  title?: string;
   color: string;
-  icon?: string;
 }
 
 /** 07 §5.1 (v0.7): markers are drawn only while `statusMode === viewMode`. */
@@ -160,8 +146,8 @@ export interface PlacementPosition extends PlacementCurrent {
   floorRange: string;
 }
 
-/** "Add workstation" | "Change position" | "Not placed" — for logging/display only. */
-export type PlacementEntry = 'add' | 'move' | 'unplaced';
+/** 'add': new workstation; 'move': existing one, after "Change position" — for logging/display only. */
+export type PlacementEntry = 'add' | 'move';
 
 /** Payload of `VISUALIZATION_PLACEMENT_START`. */
 export interface PlacementRequest {
@@ -218,17 +204,29 @@ export interface PlacementEndedPayload {
 /** Where the window is shown: Settings > Workstations, or as form on the map in the mode (07 §5.7 `context`). */
 export type WorkstationWindowContext = 'settings' | 'map';
 
+/** One error code of the catalog as offered in the window (funcGetWorkstationOptions). */
+export interface WorkstationErrorCodeOption {
+  ErrorCodeId: string;
+  Code: string;
+  Title: string;
+  Active: boolean;
+}
+
+/** One user of UserManager as offered in the window (funcGetWorkstationOptions). */
+export interface WorkstationUserOption {
+  UserId: string;
+  DisplayName: string;
+}
+
 /** The window's form fields (07 §8 `form`). */
 export interface WorkstationFormState {
   Code: string;
-  Name: string;
-  TypeId: string;
-  Status: WorkstationStatus;
   Active: boolean;
+  ErrorCodeIds: string[];
+  /** '' = nobody. */
+  CurrentUserId: string;
   Position: WorkstationPosition | null;
   Description: string;
-  Responsible: string;
-  Notes: string;
 }
 
 /**
@@ -237,17 +235,3 @@ export interface WorkstationFormState {
  * 'forbidden' (permission of the entry missing when beginning).
  */
 export type PlacementClientEndReason = PlacementEndReason | 'rejected' | 'startTimeout' | 'forbidden';
-
-/** Form content kept while the form is hidden for "Change position" (07 §8, ADR-015, BR-34). In memory only (A-36). */
-export interface PlacementDraft {
-  draftId: string;
-  sessionId: string;
-  /** '' = new workstation ("Add workstation"). */
-  workstationId: string;
-  form: WorkstationFormState;
-  /** Loaded record; its Version is the ExpectedVersion when saving. */
-  detail: WorkstationDetail | null;
-  saveToken: string | null;
-  saveSignature: string;
-  dirty: boolean;
-}

@@ -7,16 +7,13 @@ export interface WorkstationWindowOptions {
   /** '' = new workstation. */
   workstationId: string;
   context: WorkstationWindowContext;
-  /** Map only: position picked in the placement step ("Add workstation", "Not placed"); not saved yet. */
+  /** Map only: position picked in the placement step ("Add workstation"); not saved yet. */
   position?: WorkstationPosition;
-  /** Map only: restore the form from this "Change position" draft (07 §8). */
-  draftId?: string;
 }
 
 export interface OpenWorkstationWindowOptions {
   context?: WorkstationWindowContext;
   position?: WorkstationPosition | null;
-  draftId?: string;
   /** Passed as `callbackOnClose`; the shell calls it when the window is closed (or covered by a new one). */
   onClose?: () => void;
 }
@@ -30,9 +27,6 @@ export function openWorkstationWindow(workstationId?: string, options: OpenWorks
   const windowOptions: WorkstationWindowOptions = { workstationId: workstationId ?? '', context: options.context ?? 'settings' };
   if (options.position !== undefined && options.position !== null) {
     windowOptions.position = { ...options.position };
-  }
-  if (options.draftId !== undefined && options.draftId !== '') {
-    windowOptions.draftId = options.draftId;
   }
   const event: Record<string, unknown> = {
     PageType: 'adaptive',

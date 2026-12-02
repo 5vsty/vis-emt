@@ -71,8 +71,8 @@ export function registerWorkstations(config: WorkstationModuleConfig | undefined
     // Separate translation files, sent as a second EVENT_ADD_MODULE_TRANSLATIONS; the host merges them (ADR-007).
     getEventBus().emit(WORKSTATION_HOST_EVENTS.EVENT_ADD_MODULE_TRANSLATIONS, { de, en, fr, cz, it, pl });
 
-    // Provider first: it must hold the config before the session's first snapshot arrives.
-    startMarkerProvider(config);
+    // Provider first: it must watch the store before the session's first snapshot arrives.
+    startMarkerProvider();
     startWorkstationSession();
     // View mode "Workstation" (05 ADR-012): remembers the URL's viewMode now, registers once the map context allows it.
     startWorkstationModeController(typeof window === 'undefined' ? '' : window.location.search);

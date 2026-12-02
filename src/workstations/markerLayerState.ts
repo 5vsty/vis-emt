@@ -1,5 +1,5 @@
-import { WORKSTATION_MARKER_LAYER_ID, WORKSTATION_MARKER_LAYER_KEYS, WORKSTATION_PENDING_MARKER_COLOR, WORKSTATION_PENDING_MARKER_ID, WORKSTATION_STATUS_COLORS, WORKSTATION_VIEW_MODE } from './constants';
-import type { Marker, MarkerLayer, WorkstationPosition, WorkstationTypeConfig, WorkstationSummary } from './types';
+import { WORKSTATION_MARKER_LAYER_ID, WORKSTATION_MARKER_COLOR, WORKSTATION_MARKER_LAYER_KEYS, WORKSTATION_PENDING_MARKER_COLOR, WORKSTATION_PENDING_MARKER_ID, WORKSTATION_VIEW_MODE } from './constants';
+import type { Marker, MarkerLayer, WorkstationPosition, WorkstationSummary } from './types';
 
 /** Point picked for the open form of the mode and not saved yet. */
 export interface PendingMarker {
@@ -27,12 +27,6 @@ export function withPendingMarker(markers: Marker[], pending: PendingMarker | nu
     label: pending.label !== '' ? pending.label : (stored?.label ?? ''),
     color: WORKSTATION_PENDING_MARKER_COLOR,
   };
-  if (stored?.title !== undefined) {
-    marker.title = stored.title;
-  }
-  if (stored?.icon !== undefined) {
-    marker.icon = stored.icon;
-  }
   return [...others, marker];
 }
 
@@ -180,13 +174,13 @@ export function buildMarkerLayer(input: MarkerLayerInput): MarkerLayer {
   };
 }
 
-/** Active workstations with a position, as markers (07 §5.1; BR-06 (5)(6), A-50): colour by status, icon by type, label = code, title = name. */
-export function toMarkers(workstations: WorkstationSummary[], types: WorkstationTypeConfig[] | undefined): Marker[] {
+/** Active workstations with a position, as markers (07 §5.1; BR-06 (5)(6), A-50): one colour, label = code. */
+export function toMarkers(workstations: WorkstationSummary[]): Marker[] {
   return workstations
     .filter((ws) => ws.Active === true && ws.Position !== null && ws.Position !== undefined)
     .map((ws) => {
       const position = ws.Position as NonNullable<WorkstationSummary['Position']>;
-      const marker: Marker = {
+      return {
         id: ws.Id,
         x: position.X,
         y: position.Y,
@@ -194,13 +188,7 @@ export function toMarkers(workstations: WorkstationSummary[], types: Workstation
         hall: position.Hall,
         floor: position.Floor,
         label: ws.Code,
-        title: ws.Name,
-        color: WORKSTATION_STATUS_COLORS[ws.Status] ?? WORKSTATION_STATUS_COLORS.Running,
+        color: WORKSTATION_MARKER_COLOR,
       };
-      const icon = types?.find((type) => type.Id === ws.TypeId)?.Icon;
-      if (icon !== undefined && icon !== '') {
-        marker.icon = icon;
-      }
-      return marker;
     });
 }

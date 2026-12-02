@@ -1,5 +1,5 @@
 import { WORKSTATION_DEFAULT_VIEW_MODE, WORKSTATION_NEW_SUBJECT_KEY, WORKSTATION_VIEW_MODE } from '../constants';
-import type { MapContext, PlacementClientEndReason, PlacementCurrent, PlacementEntry, PlacementRejectReason, WorkstationPosition } from '../types';
+import type { MapContext, PlacementClientEndReason, PlacementEntry, PlacementRejectReason, WorkstationPosition } from '../types';
 
 /**
  * Pure state of the Workstation mode on the provider side (07 §8 `WorkstationModeState`, 05 ADR-012, ADR-014,
@@ -11,11 +11,12 @@ import type { MapContext, PlacementClientEndReason, PlacementCurrent, PlacementE
  *   the mode of the URL at plugin start is applied once with `CHANGE_MODE` (ADR-012 (6)).
  * - Conditions lost while in the mode ⇒ back to Standard with `CHANGE_MODE('DEFAULT')` (ADR-012 (7)).
  * - Entering the mode: close the right windows (object window left from Standard), markers on, catalog request.
- *   Leaving: cancel the placement step, close the form, the "Not placed" overlay and drop the draft (A-36, BR-34),
- *   markers off.
- * - Marker click ⇒ form; "Add workstation" / "Not placed" / "Change position" ⇒ placement step ⇒ form; an open
+ *   Leaving: cancel the placement step, close the form, markers off.
+ * - Marker click ⇒ form; "Add workstation" ⇒ placement step ⇒ form; an open
  *   form is replaced without asking (OQ-W8). At most one form (05 F11: the controller closes before opening).
- * - Action buttons follow Read + Create / Read + Edit, are removed during the placement step (BR-28) and while
+ * - The point of an existing workstation moves only after "Change position" of its form: then a click on the map
+ *   moves it, until the form closes or the user cancels the step.
+ * - The action button follows Read + Create, is removed during the placement step (BR-28) and while
  *   the data is unavailable (NFR-06).
  */
 
@@ -30,8 +31,6 @@ export interface ModePicking {
   entry: PlacementEntry;
   /** null = new workstation. */
   workstationId: string | null;
-  /** Only with 'move'. */
-  draftId: string | null;
   /**
    * Set while the form of a new workstation is open (`formId`): every click on the map moves its point; the step
    * starts again after each point and ends when that form closes. null = an ordinary step (opens a form at the end).
@@ -41,7 +40,6 @@ export interface ModePicking {
 
 export interface ActionButtonFlags {
   add: boolean;
-  unplaced: boolean;
 }
 
 export interface WorkstationModeState {
@@ -59,7 +57,6 @@ export interface WorkstationModeState {
   dataAvailable: boolean;
   /** Id of the last form opened by the mode; a `callbackOnClose` of an older one is ignored. */
   formId: number;
-  unplacedOpen: boolean;
   /** R-W4 fallback: the map page was left with a form open ⇒ close the right windows again when it comes back. */
   closeOnReturn: boolean;
   /** `CHANGE_MODE('DEFAULT')` was sent for the current stay in the mode. */
@@ -79,14 +76,10 @@ export type WorkstationModeEvent =
   | { type: 'mapContext'; ctx: MapContext }
   | { type: 'permissions'; permissions: ModePermissions }
   | { type: 'dataAvailability'; available: boolean }
-  /** `sessionId`: for the placement step that moves the point of the opened form (Edit). */
-  | { type: 'markerClicked'; workstationId: string; sessionId: string }
+  | { type: 'markerClicked'; workstationId: string }
+  /** "Change position" in the open form of an existing workstation; `sessionId`: for the placement step. */
+  | { type: 'changePositionClicked'; workstationId: string; sessionId: string }
   | { type: 'addClicked'; sessionId: string }
-  | { type: 'unplacedClicked' }
-  | { type: 'unplacedClosed' }
-  | { type: 'unplacedChosen'; sessionId: string; workstationId: string; label: string }
-  /** From the form: its content is already in the store as draft `draftId`. `workstationId` '' = new. */
-  | { type: 'moveRequested'; sessionId: string; draftId: string; workstationId: string; label: string; current: PlacementCurrent | null }
   /** `nextSessionId`: fresh id for a step that may start right after this one (reposition of a new workstation). */
   | { type: 'pickingEnded'; sessionId: string; reason: PlacementClientEndReason; rejectReason: PlacementRejectReason | null; position: WorkstationPosition | null; nextSessionId: string }
   | { type: 'formClosed'; formId: number }
@@ -102,13 +95,9 @@ export type WorkstationModeEffect =
   | { type: 'markerMode'; inMode: boolean }
   | { type: 'closeWindows' }
   | { type: 'requestCatalog' }
-  | { type: 'openForm'; formId: number; workstationId: string; position: WorkstationPosition | null; draftId: string | null }
-  | { type: 'startPicking'; sessionId: string; entry: PlacementEntry; subject: { id: string | null; label: string }; current: PlacementCurrent | null; requires: 'create' | 'edit' }
+  | { type: 'openForm'; formId: number; workstationId: string; position: WorkstationPosition | null }
+  | { type: 'startPicking'; sessionId: string; entry: PlacementEntry; subject: { id: string | null; label: string }; requires: 'create' | 'edit' }
   | { type: 'cancelPicking'; sessionId: string }
-  | { type: 'openUnplaced' }
-  | { type: 'closeUnplaced' }
-  | { type: 'dropDraft' }
-  | { type: 'applyDraftPosition'; draftId: string; position: WorkstationPosition }
   /** The open form of a new workstation takes this point (not saved yet). */
   | { type: 'repositionForm'; formId: number; position: WorkstationPosition }
   /** Translation key of a short notice to the user. */
@@ -131,10 +120,9 @@ export function initialWorkstationModeState(initialRouteViewMode: string | null,
     permissions,
     dataAvailable,
     formId: 0,
-    unplacedOpen: false,
     closeOnReturn: false,
     defaultRequested: false,
-    buttons: { add: false, unplaced: false },
+    buttons: { add: false },
     enterModeOnActive: false,
     addOnEnter: null,
   };
@@ -148,12 +136,7 @@ export function isInWorkstationMode(ctx: MapContext | null): boolean {
 /** Action buttons for the state (07 §5.6 table). */
 export function computeActionButtons(state: Pick<WorkstationModeState, 'registered' | 'permissions' | 'picking' | 'dataAvailable'>): ActionButtonFlags {
   const base = state.registered && state.permissions.read && state.picking === null && state.dataAvailable;
-  return { add: base && state.permissions.create, unplaced: base && state.permissions.edit };
-}
-
-/** "Change position" from the form is possible now (in the mode, no step running, Create for a new / Edit for an existing workstation). */
-export function canRequestMove(state: WorkstationModeState, isNew: boolean): boolean {
-  return state.inMode && state.picking === null && state.permissions.read && (isNew ? state.permissions.create : state.permissions.edit);
+  return { add: base && state.permissions.create };
 }
 
 /** Notice after a placement step that did not end with a point (null: nothing to say). */
@@ -182,24 +165,15 @@ export function placementNoticeKey(reason: PlacementClientEndReason, rejectReaso
   }
 }
 
-/** Ends that drop the "Change position" draft: the user left the mode or the map (A-36, AC-109, AC-91). */
-const DRAFT_DROPPING_REASONS: readonly PlacementClientEndReason[] = ['modeLeft', 'left', 'unmounted'];
-
-function closeEverything(state: WorkstationModeState, effects: WorkstationModeEffect[], options: { keepUnplaced?: boolean } = {}): WorkstationModeState {
-  let next = state;
-  if (next.unplacedOpen && options.keepUnplaced !== true) {
-    effects.push({ type: 'closeUnplaced' });
-    next = { ...next, unplacedOpen: false };
-  }
+function closeEverything(state: WorkstationModeState, effects: WorkstationModeEffect[]): WorkstationModeState {
   // Always close: there is at most one form, and a window opened by something else would stack under it (05 F11).
-  effects.push({ type: 'closeWindows' });
-  effects.push({ type: 'dropDraft' }); // OQ-W8: a replaced form loses its unsaved changes
-  return { ...next, formOpen: false };
+  effects.push({ type: 'closeWindows' }); // OQ-W8: a replaced form loses its unsaved changes
+  return { ...state, formOpen: false };
 }
 
-function openForm(state: WorkstationModeState, effects: WorkstationModeEffect[], workstationId: string, position: WorkstationPosition | null, draftId: string | null): WorkstationModeState {
+function openForm(state: WorkstationModeState, effects: WorkstationModeEffect[], workstationId: string, position: WorkstationPosition | null): WorkstationModeState {
   const formId = state.formId + 1;
-  effects.push({ type: 'openForm', formId, workstationId, position, draftId });
+  effects.push({ type: 'openForm', formId, workstationId, position });
   return { ...state, formId, formOpen: true };
 }
 
@@ -243,7 +217,7 @@ function settle(state: WorkstationModeState, effects: WorkstationModeEffect[]): 
     next = { ...next, defaultRequested: true };
   }
   const buttons = computeActionButtons(next);
-  if (next.registered && (buttons.add !== next.buttons.add || buttons.unplaced !== next.buttons.unplaced)) {
+  if (next.registered && buttons.add !== next.buttons.add) {
     effects.push({ type: 'syncActionButtons', buttons });
     next = { ...next, buttons };
   }
@@ -268,7 +242,7 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
   }
 
   if (inMode && !wasInMode) {
-    // Object window left from Standard (precedent D-26), markers now, catalog for "Not placed" (ADR-016).
+    // Object window left from Standard (precedent D-26), markers now, hall catalog (ADR-016).
     effects.push({ type: 'closeWindows' });
     effects.push({ type: 'markerMode', inMode: true });
     effects.push({ type: 'requestCatalog' });
@@ -278,15 +252,10 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
       effects.push({ type: 'cancelPicking', sessionId: next.picking.sessionId });
       next = { ...next, picking: null };
     }
-    if (next.unplacedOpen) {
-      effects.push({ type: 'closeUnplaced' });
-      next = { ...next, unplacedOpen: false };
-    }
     if (next.formOpen) {
       effects.push({ type: 'closeWindows' });
       next = { ...next, formOpen: false, closeOnReturn: !ctx.active };
     }
-    effects.push({ type: 'dropDraft' });
     effects.push({ type: 'markerMode', inMode: false });
   }
   return next;
@@ -298,8 +267,8 @@ function startAdd(state: WorkstationModeState, effects: WorkstationModeEffect[],
     return state;
   }
   const next = closeEverything(state, effects);
-  effects.push({ type: 'startPicking', sessionId, entry: 'add', subject: { id: null, label: WORKSTATION_NEW_SUBJECT_KEY }, current: null, requires: 'create' });
-  return { ...next, picking: { sessionId, entry: 'add', workstationId: null, draftId: null, repositionFormId: null } };
+  effects.push({ type: 'startPicking', sessionId, entry: 'add', subject: { id: null, label: WORKSTATION_NEW_SUBJECT_KEY }, requires: 'create' });
+  return { ...next, picking: { sessionId, entry: 'add', workstationId: null, repositionFormId: null } };
 }
 
 /**
@@ -313,8 +282,8 @@ function startReposition(state: WorkstationModeState, effects: WorkstationModeEf
     return state;
   }
   const entry: PlacementEntry = isNew ? 'add' : 'move';
-  effects.push({ type: 'startPicking', sessionId, entry, subject: { id: workstationId, label: isNew ? WORKSTATION_NEW_SUBJECT_KEY : '' }, current: null, requires: isNew ? 'create' : 'edit' });
-  return { ...state, picking: { sessionId, entry, workstationId, draftId: null, repositionFormId: state.formId } };
+  effects.push({ type: 'startPicking', sessionId, entry, subject: { id: workstationId, label: isNew ? WORKSTATION_NEW_SUBJECT_KEY : '' }, requires: isNew ? 'create' : 'edit' });
+  return { ...state, picking: { sessionId, entry, workstationId, repositionFormId: state.formId } };
 }
 
 function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationModeEvent, { type: 'pickingEnded' }>, effects: WorkstationModeEffect[]): WorkstationModeState {
@@ -331,23 +300,11 @@ function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationM
       effects.push({ type: 'repositionForm', formId: picking.repositionFormId, position: event.position as WorkstationPosition });
       next = startReposition(next, effects, event.nextSessionId, picking.workstationId);
     }
-  } else if (picking.entry === 'move' && picking.draftId !== null) {
-    if (confirmed && next.inMode) {
-      effects.push({ type: 'applyDraftPosition', draftId: picking.draftId, position: event.position as WorkstationPosition });
-      next = openForm(next, effects, picking.workstationId ?? '', null, picking.draftId);
-    } else if (DRAFT_DROPPING_REASONS.includes(event.reason) || !next.inMode) {
-      effects.push({ type: 'dropDraft' });
-    } else {
-      // Cancelled, connection lost, error, rejected …: the form comes back unchanged (EX-38, AC-82 (2)).
-      next = openForm(next, effects, picking.workstationId ?? '', null, picking.draftId);
-    }
   } else if (confirmed && next.inMode) {
-    // add: new form with the picked position; unplaced: that workstation's form with the new position (not saved yet).
-    next = openForm(next, effects, picking.entry === 'add' ? '' : (picking.workstationId ?? ''), event.position, null);
-    if (picking.entry === 'add') {
-      // the user may click on the map again to move the point while the form is open (no "Change position" there)
-      next = startReposition(next, effects, event.nextSessionId, null);
-    }
+    // "Add workstation": new form with the picked position (not saved yet).
+    next = openForm(next, effects, '', event.position);
+    // the user may click on the map again to move the point while the form is open
+    next = startReposition(next, effects, event.nextSessionId, null);
   }
 
   const key = placementNoticeKey(event.reason, event.rejectReason);
@@ -379,49 +336,19 @@ export function reduceWorkstationMode(state: WorkstationModeState, event: Workst
         break; // in the step a click only takes a point (V does not send MARKER_CLICKED then)
       }
       next = closeEverything(state, effects);
-      next = openForm(next, effects, event.workstationId, null, null);
-      // Update on the map: like "Add", a click on the map moves the marker of the open form (saved only with Save).
-      next = startReposition(next, effects, event.sessionId, event.workstationId);
+      next = openForm(next, effects, event.workstationId, null);
+      break;
+
+    case 'changePositionClicked':
+      if (!state.inMode || !state.formOpen || state.picking !== null) {
+        break;
+      }
+      next = startReposition(state, effects, event.sessionId, event.workstationId);
       break;
 
     case 'addClicked':
       next = startAdd(state, effects, event.sessionId);
       break;
-
-    case 'unplacedClicked':
-      if (!state.inMode || state.picking !== null || state.unplacedOpen || !state.permissions.read || !state.permissions.edit || !state.dataAvailable) {
-        break;
-      }
-      next = closeEverything(state, effects, { keepUnplaced: true });
-      effects.push({ type: 'requestCatalog' });
-      effects.push({ type: 'openUnplaced' });
-      next = { ...next, unplacedOpen: true };
-      break;
-
-    case 'unplacedClosed':
-      next = state.unplacedOpen ? { ...state, unplacedOpen: false } : state;
-      break;
-
-    case 'unplacedChosen':
-      if (!state.inMode || state.picking !== null || !state.permissions.read || !state.permissions.edit) {
-        break;
-      }
-      next = closeEverything(state, effects);
-      effects.push({ type: 'startPicking', sessionId: event.sessionId, entry: 'unplaced', subject: { id: event.workstationId, label: event.label }, current: null, requires: 'edit' });
-      next = { ...next, picking: { sessionId: event.sessionId, entry: 'unplaced', workstationId: event.workstationId, draftId: null, repositionFormId: null } };
-      break;
-
-    case 'moveRequested': {
-      const isNew = event.workstationId === '';
-      if (!canRequestMove(state, isNew)) {
-        break;
-      }
-      // The form is hidden, its content waits in the draft (BR-34); the draft itself stays.
-      effects.push({ type: 'closeWindows' });
-      effects.push({ type: 'startPicking', sessionId: event.sessionId, entry: 'move', subject: { id: isNew ? null : event.workstationId, label: event.label }, current: event.current, requires: isNew ? 'create' : 'edit' });
-      next = { ...state, formOpen: false, picking: { sessionId: event.sessionId, entry: 'move', workstationId: isNew ? null : event.workstationId, draftId: event.draftId, repositionFormId: null } };
-      break;
-    }
 
     case 'pickingEnded':
       next = onPickingEnded(state, event, effects);
@@ -449,9 +376,6 @@ export function reduceWorkstationMode(state: WorkstationModeState, event: Workst
         break;
       }
       effects.push({ type: 'cancelPicking', sessionId: picking.sessionId });
-      if (picking.draftId !== null) {
-        effects.push({ type: 'dropDraft' });
-      }
       effects.push({ type: 'notify', key: 'WORKSTATION_NOT_AVAILABLE' });
       next = { ...state, picking: null };
       break;

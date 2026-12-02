@@ -1,5 +1,5 @@
 import type { WORKSTATION_MESSAGE_ID } from './constants';
-import type { WorkstationChangeType, WorkstationDetail, WorkstationPosition, WorkstationReason, WorkstationStatus, WorkstationSummary, WorkstationValidationError } from './types';
+import type { WorkstationChangeType, WorkstationDetail, WorkstationErrorCodeOption, WorkstationPosition, WorkstationReason, WorkstationSummary, WorkstationUserOption, WorkstationValidationError } from './types';
 
 /**
  * Workstation messages (07 §3). Every request carries `func<X>: <token>`; the backend answers with
@@ -27,14 +27,12 @@ export interface IFuncCreateWorkstation {
   /** Token = ClientRequestId; reused when the same save is sent again (idempotency, NFR-07). */
   funcCreateWorkstation: string;
   Code: string;
-  Name: string;
-  TypeId?: string;
-  Status?: WorkstationStatus;
   Active?: boolean;
   Position?: WorkstationPosition | null;
   Description?: string;
-  Responsible?: string;
-  Notes?: string;
+  ErrorCodeIds?: string[];
+  /** null = nobody. */
+  CurrentUserId?: string | null;
 }
 
 export interface IFuncUpdateWorkstation {
@@ -43,15 +41,14 @@ export interface IFuncUpdateWorkstation {
   funcUpdateWorkstation: string;
   WorkstationId: string;
   ExpectedVersion: number;
-  Name: string;
-  TypeId: string;
-  Status: WorkstationStatus;
   Active: boolean;
   /** null removes the position. */
   Position: WorkstationPosition | null;
   Description: string;
-  Responsible: string;
-  Notes: string;
+  /** The complete new list. */
+  ErrorCodeIds: string[];
+  /** null removes the user. */
+  CurrentUserId: string | null;
 }
 
 export interface IFuncDeleteWorkstation {
@@ -61,8 +58,15 @@ export interface IFuncDeleteWorkstation {
   WorkstationId: string;
 }
 
-/** 07 §3.3 v0.7: 5 requests; the position is saved with create/update when the form is saved (A-46). */
-export type WorkstationRequest = IFuncGetWorkstationSnapshot | IFuncGetWorkstation | IFuncCreateWorkstation | IFuncUpdateWorkstation | IFuncDeleteWorkstation;
+/** The choices of the window: the error codes of the catalog and the users of UserManager (Read-Workstations). */
+export interface IFuncGetWorkstationOptions {
+  ID: ID;
+  /** Token = RequestId. */
+  funcGetWorkstationOptions: string;
+}
+
+/** 07 §3.3 v0.7: 5 requests (+ the options of the window); the position is saved with create/update when the form is saved (A-46). */
+export type WorkstationRequest = IFuncGetWorkstationSnapshot | IFuncGetWorkstation | IFuncCreateWorkstation | IFuncUpdateWorkstation | IFuncDeleteWorkstation | IFuncGetWorkstationOptions;
 
 /* ---------------- backend -> frontend ---------------- */
 
@@ -102,6 +106,14 @@ export interface IFuncResponseDeleteWorkstation extends WorkstationResponseBase 
   WorkstationId?: string;
 }
 
+export interface IFuncResponseGetWorkstationOptions extends WorkstationResponseBase {
+  funcResponseGetWorkstationOptions: string;
+  /** Every code of the catalog, inactive ones flagged. */
+  ErrorCodes?: WorkstationErrorCodeOption[];
+  /** Sorted by name; empty when UserManager is not available. */
+  Users?: WorkstationUserOption[];
+}
+
 /** Push to subscribers that still have Read-Workstations. Token = WorkstationId. */
 export interface IFuncWorkstationChanged {
   ID: string;
@@ -110,11 +122,11 @@ export interface IFuncWorkstationChanged {
   Workstation: WorkstationSummary | null;
 }
 
-export type WorkstationResponse = IFuncResponseGetWorkstationSnapshot | IFuncResponseGetWorkstation | IFuncResponseCreateWorkstation | IFuncResponseUpdateWorkstation | IFuncResponseDeleteWorkstation;
+export type WorkstationResponse = IFuncResponseGetWorkstationSnapshot | IFuncResponseGetWorkstation | IFuncResponseCreateWorkstation | IFuncResponseUpdateWorkstation | IFuncResponseDeleteWorkstation | IFuncResponseGetWorkstationOptions;
 
 /* ---------------- type guards ---------------- */
 
-const RESPONSE_KEYS = ['funcResponseGetWorkstationSnapshot', 'funcResponseGetWorkstation', 'funcResponseCreateWorkstation', 'funcResponseUpdateWorkstation', 'funcResponseDeleteWorkstation'] as const;
+const RESPONSE_KEYS = ['funcResponseGetWorkstationSnapshot', 'funcResponseGetWorkstation', 'funcResponseCreateWorkstation', 'funcResponseUpdateWorkstation', 'funcResponseDeleteWorkstation', 'funcResponseGetWorkstationOptions'] as const;
 
 function isObject(msg: unknown): msg is Record<string, unknown> {
   return msg !== null && typeof msg === 'object' && !Array.isArray(msg);
