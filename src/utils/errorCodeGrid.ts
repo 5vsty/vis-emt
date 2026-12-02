@@ -11,8 +11,11 @@ export function gridCodes(codes: readonly ErrorCodeOption[]): ErrorCodeOption[] 
   return codes.filter((code) => !code.IsOther).sort((a, b) => a.Code.localeCompare(b.Code, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
-/** Statuses a tile shows. RESOLVED is shown (waiting for the reporter) but it is not "open": tapping the tile again reports a new error. */
-export const TILE_STATUSES = ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED'] as const;
+/**
+ * Statuses the operator sees (tiles and own table). RESOLVED and the final statuses leave the screen: the tile turns white again and
+ * a tap on it reports a new error.
+ */
+export const TILE_STATUSES = ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS'] as const;
 
 /** What a tile of the operator page can show (module config ReportPage.TileFields); the last three belong to the newest open error of the code. */
 export const TILE_FIELDS = ['Title', 'Code', 'Status', 'ReportedAt', 'ErrorNumber'] as const;

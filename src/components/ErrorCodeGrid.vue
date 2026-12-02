@@ -41,7 +41,7 @@ import StatusTag from './StatusTag.vue';
 
 const props = defineProps<{
   codes: ErrorCodeOption[];
-  /** The newest own error per code that a tile shows (new, acknowledged, in progress, resolved). */
+  /** The newest own error per code that a tile shows (new, acknowledged, in progress). */
   errorByCode: ReadonlyMap<string, ErrorSummary>;
   /** What a tile shows, in this order (module config ReportPage.TileFields). */
   fields: readonly TileField[];

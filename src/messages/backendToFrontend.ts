@@ -27,14 +27,6 @@ export interface IFuncResponseSubmitError extends ResponseBase {
 export interface IFuncResponseGetMyErrors extends ResponseBase {
   funcResponseGetMyErrors: string;
   Errors?: ErrorSummary[];
-  /** Model id of the user's own "my errors" table. */
-  TableModelId?: string;
-}
-
-export interface IFuncResponseDismissMyErrors extends ResponseBase {
-  funcResponseDismissMyErrors: string;
-  /** How many errors were dismissed. */
-  Count?: number;
 }
 
 export interface IFuncResponseGetErrorDetail extends ResponseBase {
@@ -101,7 +93,6 @@ export type backendToFrontendMessage =
   | IFuncResponseGetReportFormData
   | IFuncResponseSubmitError
   | IFuncResponseGetMyErrors
-  | IFuncResponseDismissMyErrors
   | IFuncResponseGetErrorDetail
   | IFuncResponseChangeError
   | IFuncResponseGetAssignableUsers

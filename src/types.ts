@@ -67,11 +67,15 @@ export interface ErrorSummary {
   ReportedAt: number;
   LastChangedAt: number;
   FinalizedAt: number;
+  /** The ticket of the ticketing module that handles the error: its id, number and last known status (empty strings when there is none). */
+  TicketId: string;
+  TicketNumber: string;
+  TicketStatus: string;
   Version: number;
   Description?: string;
 }
 
-export type ErrorEventType = 'Created' | 'StatusChanged' | 'Assigned' | 'SeverityChanged' | 'NoteAdded' | 'NotificationCreated' | 'NotificationRemoved' | 'NotificationFailed';
+export type ErrorEventType = 'Created' | 'StatusChanged' | 'Assigned' | 'SeverityChanged' | 'NoteAdded' | 'TicketLinked' | 'TicketRemoved' | 'NotificationCreated' | 'NotificationRemoved' | 'NotificationFailed';
 
 export interface ErrorEvent {
   /** Sequence number within the error (1, 2, 3, ...). */
