@@ -75,7 +75,7 @@ export interface ErrorSummary {
   Description?: string;
 }
 
-export type ErrorEventType = 'Created' | 'StatusChanged' | 'Assigned' | 'SeverityChanged' | 'NoteAdded' | 'TicketLinked' | 'NotificationCreated' | 'NotificationRemoved' | 'NotificationFailed';
+export type ErrorEventType = 'Created' | 'StatusChanged' | 'Assigned' | 'SeverityChanged' | 'NoteAdded' | 'TicketLinked' | 'TicketRemoved' | 'NotificationCreated' | 'NotificationRemoved' | 'NotificationFailed';
 
 export interface ErrorEvent {
   /** Sequence number within the error (1, 2, 3, ...). */

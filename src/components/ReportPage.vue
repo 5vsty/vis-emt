@@ -1,88 +1,77 @@
 <template>
-  <div class="emt-page">
+  <div ref="pageElement" class="emt-page" :class="{ 'emt-page--fit': !embedded }">
     <!-- Always rendered so that a screen reader announces the text when it changes. -->
-    <!-- The result of a tap floats above the tiles, so that the tiles do not move down when it appears (a second tap would hit another tile). -->
+    <!-- The result of a tap floats above the tiles (absolute inside the page), so that the tiles do not move down when it appears (a second tap would hit another tile). -->
     <div class="emt-notice-wrap">
       <div class="emt-notice" :class="notice ? `emt-notice--${notice.kind}` : ''" role="status" aria-live="polite">{{ notice?.text ?? '' }}</div>
     </div>
 
-    <p v-if="loadState === 'loading'" class="emt-state">{{ $translate('EMT_REPORT_SENDING') }}</p>
-
-    <div v-else-if="loadState === 'failed'" class="emt-state" role="alert">
-      <p>{{ $translate('EMT_REASON_Unavailable') }}</p>
-      <FlexButton type="Primary" size="M" :icon="false" :text="$translate('EMT_RETRY')" :handle-click="loadAll" />
+    <!-- The location stays in view above the grid area (it does not scroll with the tiles). -->
+    <div v-if="loadState === 'ready' && locationEnabled" class="emt-location">
+      <label for="emt-report-location">{{ $translate('EMT_COL_LOCATION') }}</label>
+      <select id="emt-report-location" ref="locationSelect" v-model="locationId">
+        <option value="" disabled>{{ $translate('EMT_SELECT_PLACEHOLDER') }}</option>
+        <option v-for="location in locations" :key="location.LocationId" :value="location.LocationId">{{ location.Path }}</option>
+      </select>
     </div>
 
-    <template v-else>
-      <div v-if="locationEnabled" class="emt-location">
-        <label for="emt-report-location">{{ $translate('EMT_COL_LOCATION') }}</label>
-        <select id="emt-report-location" ref="locationSelect" v-model="locationId">
-          <option value="" disabled>{{ $translate('EMT_SELECT_PLACEHOLDER') }}</option>
-          <option v-for="location in locations" :key="location.LocationId" :value="location.LocationId">{{ location.Path }}</option>
-        </select>
+    <!-- The grid area: the whole rest of the page; it scrolls by itself when there are more tiles than room. -->
+    <div class="emt-top">
+      <p v-if="loadState === 'loading'" class="emt-state">{{ $translate('EMT_REPORT_SENDING') }}</p>
+
+      <div v-else-if="loadState === 'failed'" class="emt-state" role="alert">
+        <p>{{ $translate('EMT_REASON_Unavailable') }}</p>
+        <FlexButton type="Primary" size="M" :icon="false" :text="$translate('EMT_RETRY')" :handle-click="loadAll" />
       </div>
 
-      <p v-if="codes.length === 0" class="emt-state">{{ $translate('EMT_REPORT_NO_CODES') }}</p>
-      <ErrorCodeGrid v-else :codes="codes" :error-by-code="errorByCode" :fields="fields" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
-    </template>
-
-    <!-- The backend gives every reporter an own table (AMF tables cannot filter rows per user); its model id comes with funcGetMyErrors. -->
-    <div v-if="!embedded" class="emt-table-scroll">
-      <Table
-        v-if="tableModelId !== ''"
-        class="flexlog-table"
-        :columns="columns"
-        :rowHeight="48"
-        :modelId="tableModelId"
-        :defaultSorting="defaultSorting"
-        :defaultFilter="defaultFilter"
-        :CSVExport="false"
-        scrollTarget="DynamicWindow"
-        :selectRowCallback="selectRow"
-        :deselectRowCallback="closeRightWindows"
-        :deselectBeforeSelect="false"
-      >
-        <template v-for="slot of slots" :key="slot.keySelector" v-slot:[slot.keySelector]="{ objectId }">
-          <div class="table-column">
-            <StatusTag v-if="slot.keySelector === 'Status' && getObject(objectId)?.Status" :status="String(getObject(objectId)?.Status)" :label="errorCellText(getObject(objectId)?.Status, 'Status', translate)" />
-          <span v-else>{{ errorCellText(getObject(objectId)?.[slot.keySelector], slot.keySelector, translate) }}</span>
-          </div>
-        </template>
-      </Table>
+      <template v-else>
+        <p v-if="codes.length === 0" class="emt-state">{{ $translate('EMT_REPORT_NO_CODES') }}</p>
+        <ErrorCodeGrid v-else :codes="codes" :error-by-code="errorByCode" :fields="fields" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
+      </template>
     </div>
+
+    <!-- One tap on a tile asks once before the error is reported. -->
+    <ConfirmReportDialog
+      v-if="pendingCode !== null"
+      :title="translate('EMT_REPORT_CONFIRM')"
+      :error-label="translate('EMT_REPORT_CONFIRM_ERROR')"
+      :error-text="pendingCode.Title"
+      :time-label="translate('EMT_REPORT_CONFIRM_TIME')"
+      :time-text="formatDateTime(pendingAt)"
+      :confirm-label="translate('EMT_CONFIRM')"
+      :close-label="translate('EMT_CANCEL')"
+      @confirm="confirmReport"
+      @cancel="pendingCode = null"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComputedRef } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import { FlexButton } from '@fsdev/button';
-import Table, { type Column, type DefaultFilter, type DefaultSorting } from '@fsdev/table';
 import { MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { sendRequest } from '@/utils/requests';
-import { useTranslate } from '@/utils/format';
-import StatusTag from './StatusTag.vue';
-import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail } from '@/utils/errorTable';
+import { formatDateTime, useTranslate } from '@/utils/format';
+import { useFitToViewport } from '@/composables/useFitToViewport';
+import { openErrorDetail } from '@/utils/errorTable';
 import { fillPlaceholders, gridCodes, latestErrorByCode, loadStoredLocation, openErrorsByCode, storeLocation, TILE_STATUSES, tileFields } from '@/utils/errorCodeGrid';
 import type { IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
 import type { ErrorCodeOption, ErrorSummary, LocationOption, ModuleConfig } from '@/types';
 import { moduleConfig } from '@fsdev/pluginapi';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
+import ConfirmReportDialog from './ConfirmReportDialog.vue';
 
-/** How often the own errors are read again; the backend pushes changes only into the table below the grid. */
+/** How often the own errors are read again (the tiles show the status of the newest own error per code). */
 const REFRESH_INTERVAL_MS = 5000;
 /** How long a result text stays on the screen. */
 const NOTICE_MS = 8000;
 
-/** `embedded`: shown in the report window next to another screen, without the table of the own errors. */
-withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
+/** `embedded`: shown in the report window next to another screen (the page fills the shell only when it is not embedded). */
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 
 const translate = useTranslate();
-
-const { getObject } = mapGetters<{
-  getObject: ComputedRef<(objectId: string) => Record<string, unknown>>;
-}>('objectStore');
 
 /** Counts the pushes of the backend about changed errors; the tiles are read again at once when it changes. */
 const { getErrorsVersion } = mapGetters<{ getErrorsVersion: ComputedRef<number> }>(STORE_KEY);
@@ -96,8 +85,12 @@ const locationEnabled = ref(false);
 const locationId = ref('');
 const locationSelect = ref<HTMLSelectElement | null>(null);
 const myErrors = ref<ErrorSummary[]>([]);
-const tableModelId = ref('');
+/** The code of the tile that waits for the confirmation. */
+const pendingCode = ref<ErrorCodeOption | null>(null);
+/** When the tile was tapped: the dialog shows it as the time of the report. */
+const pendingAt = ref(0);
 const busyCodeId = ref<string | null>(null);
+const pageElement = ref<HTMLElement | null>(null);
 const notice = ref<{ kind: 'success' | 'info' | 'error'; text: string } | null>(null);
 
 /** A request id is reused for the same code until the backend answered, so that a tap repeated after a lost answer is not a second error. */
@@ -111,32 +104,8 @@ const errorByCode = computed(() => latestErrorByCode(myErrors.value, locationEna
 const fields = tileFields((Object.values(moduleConfig)[0] as ModuleConfig | undefined)?.ReportPage?.TileFields);
 const statusLabels = computed(() => Object.fromEntries(TILE_STATUSES.map((status) => [status, translate('EMT_STATUS_' + status)])));
 
-const slots = [{ keySelector: 'CodeTitle' }, { keySelector: 'ReportedAt' }, { keySelector: 'Status' }, { keySelector: 'Note' }];
-
-/**
- * The reporter page is for people on the shop floor: four columns only (what, when, how far, what the technician says), nothing to sort, and
- * the filter of the status only keeps the finished errors out of the way (it can be opened to see them again).
- */
-const columns = computed(
-  () =>
-    [
-      { name: 'EMT_COL_TITLE', slotName: 'CodeTitle', sorting: false, filter: false },
-      { name: 'EMT_COL_REPORTED_AT', slotName: 'ReportedAt', sorting: { keySelector: 'ReportedAt' }, filter: false },
-      { name: 'EMT_COL_STATUS', slotName: 'Status', sorting: false, filter: errorColumnFilter('Status', translate) },
-      { name: 'EMT_COL_NOTE', slotName: 'Note', sorting: false, filter: false },
-    ] as Column[],
-);
-
-const defaultSorting: DefaultSorting = {
-  columnName: 'EMT_COL_REPORTED_AT',
-  direction: 'Descending',
-};
-
-/** The column name (not the key selector) of the status column, see the error list. */
-const defaultFilter: DefaultFilter = {
-  columnName: 'EMT_COL_STATUS',
-  values: [...TILE_STATUSES],
-};
+// The page fills the visible part of the shell container, so that only the grid area scrolls, never the shell.
+useFitToViewport(pageElement, () => !props.embedded, [loadState, locationEnabled]);
 
 function showNotice(kind: 'success' | 'info' | 'error', text: string) {
   notice.value = { kind, text };
@@ -159,14 +128,13 @@ async function loadFormData(): Promise<boolean> {
   return true;
 }
 
-/** Reads the own errors (to highlight the tiles) and opens the own errors table on the backend. */
+/** Reads the own errors (to highlight the tiles). */
 async function loadMyErrors(): Promise<boolean> {
   const response = await sendRequest<IFuncResponseGetMyErrors>({ ID: MESSAGE_ID.EMT, funcGetMyErrors: '', RequestId: '' });
   if (response.Successful !== true) {
     return false;
   }
   myErrors.value = response.Errors ?? [];
-  tableModelId.value = response.TableModelId ?? tableModelId.value;
   return true;
 }
 
@@ -182,8 +150,8 @@ async function refreshQuietly() {
   }
 }
 
-/** One tap on a tile reports the error: no description, no confirmation. */
-async function onSelect(code: ErrorCodeOption) {
+/** One tap on a tile: an open error is shown; otherwise the tap asks once (the dialog) and only the confirmation reports the error. */
+function onSelect(code: ErrorCodeOption) {
   if (busyCodeId.value !== null) {
     return;
   }
@@ -199,6 +167,18 @@ async function onSelect(code: ErrorCodeOption) {
   if (locationEnabled.value && locationId.value === '') {
     showNotice('error', translate('EMT_REPORT_PICK_LOCATION'));
     locationSelect.value?.focus();
+    return;
+  }
+
+  pendingAt.value = Date.now();
+  pendingCode.value = code;
+}
+
+/** The dialog was confirmed: report the error of the tile, no description. */
+async function confirmReport() {
+  const code = pendingCode.value;
+  pendingCode.value = null;
+  if (code === null || busyCodeId.value !== null) {
     return;
   }
 
@@ -230,13 +210,6 @@ async function onSelect(code: ErrorCodeOption) {
   showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
 }
 
-/** @fsdev/table calls this with (objectId, modelId); the reporter sees the own error read only (cancel only). */
-function selectRow(objectId: string) {
-  if (objectId) {
-    openErrorDetail(objectId, true);
-  }
-}
-
 watch(getErrorsVersion, () => {
   if (loadState.value === 'ready') {
     void loadMyErrors();
@@ -255,6 +228,11 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
+// The shell keeps the page alive when another screen opens, but the dialog sits in the body and would stay: close it.
+onDeactivated(() => {
+  pendingCode.value = null;
+});
+
 onBeforeUnmount(() => {
   clearInterval(refreshTimer);
   clearTimeout(noticeTimer);
@@ -271,6 +249,43 @@ function onVisibilityChange() {
 <style scoped>
 .emt-page {
   padding: 1rem;
+}
+
+/*
+ * Not embedded: the page is as high as the visible part of the shell container (see useFitToViewport) and never scrolls itself;
+ * the grid area takes the rest and scrolls on its own when there are more tiles than room.
+ */
+.emt-page--fit {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* The result of a tap floats above the top of the grid and never pushes the tiles. */
+.emt-page--fit .emt-notice-wrap {
+  position: static;
+  flex: none;
+}
+
+.emt-page--fit .emt-notice {
+  top: 0.5rem;
+  left: 1rem;
+  right: 1rem;
+  z-index: 10;
+}
+
+.emt-page--fit .emt-location {
+  flex: none;
+}
+
+.emt-page--fit .emt-top {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* room for the shadow of the tiles, which the scroll area would cut off */
+  padding: 0.25rem;
 }
 
 .emt-notice-wrap {
@@ -328,37 +343,14 @@ function onVisibilityChange() {
   font-size: 1rem;
 }
 
-/* A phone is too narrow for all table columns: the table scrolls sideways instead of breaking the page. */
-.emt-table-scroll {
-  margin-top: 1rem;
-  overflow-x: auto;
-}
-
-/* A table of four columns and a few rows needs neither the search nor the bar of filter chips above it (the status column keeps its own filter). */
-.flexlog-table :deep(.table-header) {
-  display: none;
-}
-
-.flexlog-table :deep(.table-header .header-row) {
-  gap: 8px;
-}
-
-.table-column {
-  align-content: center;
-  height: 100%;
-  overflow: hidden;
-  display: inline-block;
-  text-overflow: ellipsis;
-  width: 100%;
-}
-
 @media (max-width: 519px) {
   .emt-page {
     padding: 0.5rem;
   }
 
-  .emt-table-scroll :deep(.flexlog-table) {
-    min-width: 24rem;
+  .emt-page--fit .emt-notice {
+    left: 0.5rem;
+    right: 0.5rem;
   }
 }
 </style>

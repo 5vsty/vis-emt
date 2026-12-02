@@ -26,12 +26,6 @@ export interface IFuncGetMyErrors {
   RequestId: string;
 }
 
-export interface IFuncDismissMyErrors {
-  ID: typeof ID;
-  funcDismissMyErrors: string;
-  RequestId: string;
-}
-
 export interface IFuncCancelError {
   ID: typeof ID;
   funcCancelError: string;
@@ -124,7 +118,6 @@ export type frontendToBackendMessage =
   | IFuncGetReportFormData
   | IFuncSubmitError
   | IFuncGetMyErrors
-  | IFuncDismissMyErrors
   | IFuncCancelError
   | IFuncDeleteError
   | IFuncGetErrorDetail

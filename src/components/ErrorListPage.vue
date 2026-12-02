@@ -23,7 +23,7 @@
       <template #Button_Column="{ objectId }">
         <div class="table-column btn-column">
           <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_ERROR')" :handle-click="editHandler(objectId)" />
-          <FlexButton v-if="canCreateTicket()" type="Secondary" size="M" :label="false" icon-type="icon-ticket_add" :title="$translate('EMT_CREATE_TICKET')" :handle-click="ticketHandler(objectId)" />
+          <FlexButton v-if="canCreateTicket() && canOfferTicket(getObject(objectId))" type="Secondary" size="M" :label="false" icon-type="icon-ticket_add" :title="$translate('EMT_CREATE_TICKET')" :handle-click="ticketHandler(objectId)" />
           <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
         </div>
       </template>
@@ -35,13 +35,13 @@
 import { computed, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
 import Table, { type Column, type DefaultFilter, type DefaultSorting } from '@fsdev/table';
-import { OPEN_STATUSES, STATUSES, TABLES } from '@/constants';
+import { OPEN_STATUSES, TABLES } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
 import StatusTag from './StatusTag.vue';
 import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail } from '@/utils/errorTable';
 import { confirmDeleteError } from '@/utils/confirmDelete';
-import { canCreateTicket, createTicketForErrorId } from '@/utils/ticketing';
+import { canCreateTicket, canOfferTicket, createTicketForErrorId } from '@/utils/ticketing';
 
 const translate = useTranslate();
 

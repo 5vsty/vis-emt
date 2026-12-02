@@ -89,11 +89,11 @@
 import { computed, onMounted, ref, watch, type ComputedRef } from 'vue';
 import { FlexBox } from '@fsdev/box';
 import { FlexButton } from '@fsdev/button';
-import { EMT_PERMISSIONS, FINAL_STATUSES, MESSAGE_ID, STORE_KEY } from '@/constants';
+import { EMT_PERMISSIONS, MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useHasPermission } from '@/composables/useHasAccess';
 import { sendRequest } from '@/utils/requests';
-import { canCreateTicket, createTicketForError } from '@/utils/ticketing';
+import { canCreateTicket, canOfferTicket, createTicketForError } from '@/utils/ticketing';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorAction, ErrorEvent, ErrorSummary } from '@/types';
@@ -129,10 +129,11 @@ const actionText = ref('');
 
 const TEXT_REQUIRED: ErrorAction[] = ['Resolve', 'Reopen', 'Reject', 'Cancel'];
 
-const isFinal = computed(() => error.value !== undefined && (FINAL_STATUSES as readonly string[]).includes(error.value.Status));
-/** "Create ticket" for those who handle errors, while the error is open (the reporter's view never shows it). */
-/** "Create ticket" only while the error has no ticket yet; then the ticket row above shows it. */
-const showCreateTicket = computed(() => !props.readOnly && canManage.value && !isFinal.value && !error.value?.TicketNumber);
+/**
+ * "Create ticket" for those who handle errors (the reporter's view never shows it), only while the error has no ticket yet (the ticket row above shows it).
+ * A ticket that was archived or removed no longer counts once the error was reopened: a resolved error would not follow a new ticket, so it is reopened first.
+ */
+const showCreateTicket = computed(() => !props.readOnly && canManage.value && canOfferTicket(error.value));
 /** Cancelling the report: the backend offers it to the reporter and to managers while the error is new. */
 const canCancel = computed(() => allowedActions.value.includes('Cancel'));
 const textRequired = computed(() => pendingAction.value !== null && TEXT_REQUIRED.includes(pendingAction.value));

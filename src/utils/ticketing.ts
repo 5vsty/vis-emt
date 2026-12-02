@@ -1,6 +1,6 @@
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { store } from '@fsdev/pluginapi';
-import { MESSAGE_ID } from '@/constants';
+import { FINAL_STATUSES, MESSAGE_ID } from '@/constants';
 import type { IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorSummary } from '@/types';
 import { sendRequest } from '@/utils/requests';
@@ -58,4 +58,20 @@ export async function createTicketForErrorId(errorId: string) {
   if (response.Successful === true && response.Error !== undefined) {
     createTicketForError(response.Error, response.CodeDescription);
   }
+}
+
+/** The list rows of the backend show "no value" as a dash; the detail data is raw. Both count as empty. */
+function isEmptyValue(value: unknown): boolean {
+  return value === undefined || value === null || value === '' || value === '-';
+}
+
+/**
+ * Whether "Create ticket" is offered for an error: it has no ticket yet, or its ticket was archived or removed and the error is not resolved
+ * (a resolved error would not follow a new ticket, it is reopened first); never for a final error. Same rule for the list rows and the detail window.
+ */
+export function canOfferTicket(error: { Status?: unknown; TicketNumber?: unknown; TicketStatus?: unknown } | undefined): boolean {
+  if (error === undefined || (FINAL_STATUSES as readonly string[]).includes(String(error.Status))) {
+    return false;
+  }
+  return isEmptyValue(error.TicketNumber) || (error.TicketStatus === 'Archived' && error.Status !== 'RESOLVED');
 }

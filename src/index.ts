@@ -55,6 +55,85 @@ function requestSimpleLayoutForReporters() {
   );
 }
 
+/** The main menu entry EMT and its menu items (the report item is removed for people who manage, see hideReportMenuForManagers). */
+const mainMenuEntry = {
+  name: 'EMT',
+  id: MENU.MAIN,
+  icon: 'icon icon-warning',
+};
+
+const menuItems = [
+  { id: MENU.REPORT, name: 'EMT_MENU_REPORT', priority: 1, componentId: COMPONENT.REPORT, permissionField: EMT_PERMISSIONS.PERMISSIONS.REPORT_ERRORS },
+  { id: MENU.LIST, name: 'EMT_MENU_LIST', priority: 2, componentId: COMPONENT.LIST, permissionField: EMT_PERMISSIONS.PERMISSIONS.MANAGE_ERRORS },
+];
+
+function addEmtMenuEntry(item: (typeof menuItems)[number]) {
+  ConfigStore.addMenuEntry({
+    mainMenuEntry,
+    menuItem: {
+      id: item.id,
+      name: item.name,
+      collapsable: false,
+      collapsed: false,
+      priority: item.priority,
+    },
+    componentId: item.componentId,
+    access: {
+      moduleID: EMT_PERMISSIONS.MODULE_ID,
+      scopeID: EMT_PERMISSIONS.SCOPE_ID,
+      permissionField: item.permissionField,
+    },
+  });
+}
+
+/**
+ * People who manage errors or the catalog have the error list and the tray entry "Report error"; the menu item EMT > "Report error" is only for
+ * reporters, so it is removed for those who manage errors. The plugin API has no remove function, so the action of the WebApplication store is used when it exists
+ * (otherwise the item just stays). Nothing is removed while the permissions are not known; a user who is reporter only again gets the item back.
+ */
+function hideReportMenuForManagers() {
+  const reportItem = menuItems.find((item) => item.id === MENU.REPORT);
+  const actions = (store as unknown as { _actions?: Record<string, unknown> })._actions;
+  if (reportItem === undefined) {
+    return;
+  }
+  if (actions?.['configStore/removeMenuEntry'] === undefined) {
+    console.warn('[Emt] the WebApplication has no configStore/removeMenuEntry: the menu item "Report error" stays for people who manage errors');
+    return;
+  }
+
+  let removed = false;
+  /** true: manages (hide), false: reporter only (show), undefined: permissions not known yet. */
+  const managesErrors = (): boolean | undefined => {
+    const hasAccess = store.getters['accessControl/hasAccess'] as HasAccessFn | undefined;
+    if (typeof hasAccess !== 'function') {
+      return undefined;
+    }
+    const has = (permission: string) => hasAccess('customizable', EMT_PERMISSIONS.MODULE_ID, EMT_PERMISSIONS.SCOPE_ID, permission);
+    const { REPORT_ERRORS, MANAGE_ERRORS } = EMT_PERMISSIONS.PERMISSIONS;
+    // Only the error list replaces the item: somebody who manages the catalog only would be left with a main menu entry without an accessible child.
+    if (has(MANAGE_ERRORS)) {
+      return true;
+    }
+    return has(REPORT_ERRORS) ? false : undefined;
+  };
+
+  store.watch(
+    managesErrors,
+    (manages: boolean | undefined) => {
+      if (manages === true && !removed) {
+        removed = true;
+        void store.dispatch('configStore/removeMenuEntry', { mainMenuEntry, menuItemId: MENU.REPORT });
+      } else if (manages === false && removed) {
+        removed = false;
+        // Every re-add pushes the access of the item onto the main entry again (setAccessSettings of the WebApplication); this is accepted.
+        addEmtMenuEntry(reportItem);
+      }
+    },
+    { immediate: true },
+  );
+}
+
 export const initialize: Initialize = (api) => {
   if (!initializePlugin(api)) {
     return {};
@@ -114,34 +193,8 @@ export const initialize: Initialize = (api) => {
     id: ADAPTIVE_WINDOW.ERROR_DETAIL,
   });
 
-  const mainMenuEntry = {
-    name: 'EMT',
-    id: MENU.MAIN,
-    icon: 'icon icon-warning',
-  };
-
-  const menuItems = [
-    { id: MENU.REPORT, name: 'EMT_MENU_REPORT', priority: 1, componentId: COMPONENT.REPORT, permissionField: EMT_PERMISSIONS.PERMISSIONS.REPORT_ERRORS },
-    { id: MENU.LIST, name: 'EMT_MENU_LIST', priority: 2, componentId: COMPONENT.LIST, permissionField: EMT_PERMISSIONS.PERMISSIONS.MANAGE_ERRORS },
-  ];
-
   for (const item of menuItems) {
-    ConfigStore.addMenuEntry({
-      mainMenuEntry,
-      menuItem: {
-        id: item.id,
-        name: item.name,
-        collapsable: false,
-        collapsed: false,
-        priority: item.priority,
-      },
-      componentId: item.componentId,
-      access: {
-        moduleID: EMT_PERMISSIONS.MODULE_ID,
-        scopeID: EMT_PERMISSIONS.SCOPE_ID,
-        permissionField: item.permissionField,
-      },
-    });
+    addEmtMenuEntry(item);
   }
 
   // The error code catalog lives under Settings > EMT, like the other modules' administration screens.
@@ -169,6 +222,7 @@ export const initialize: Initialize = (api) => {
 
   Utilities.sendCustomTranslations();
   requestSimpleLayoutForReporters();
+  hideReportMenuForManagers();
 
   // Workstations (FEATURE-2026-002), only with Workstation.Enabled in the module config.
   const workstationsEnabled = registerWorkstations(Object.values(moduleConfig)[0].Workstation);
