@@ -9,4 +9,4 @@ Messages und Konstanten müssen mit `MOD/emt/src/Emt/Constants.cs` übereinstimm
 
 Zum Einbinden in die WebApplication muss das Plugin in deren `customComponents.js` unter dem Schlüssel `Emt` angegeben werden.
 
-Änderungen November 2026: Statusfarben (`StatusTag.vue`, konfigurierbar über `StatusColors` in der `emtConfig.json`, siehe `src/utils/statusTone.ts`), Filter an allen Spalten der Tabellen, Detailfenster mit Abschnitten (`@fsdev/box`, neue Abhängigkeit) und eingeklapptem Verlauf, Öffnen eines Fehlers aus einer Benachrichtigung. Details: `MOD/emt/docs/HANDOVER-2026-11.md`.
+Änderungen November 2026: Statusfarben (als `FlexTag` aus `@fsdev/tag`; je Status nur ein Tonname `neutral`, `info`, `success`, `warning` oder `error` über `StatusColors` in der `emtConfig.json`, andere Einträge werden ignoriert, siehe `src/utils/statusTone.ts`), Filter an allen Spalten der Tabellen, Detailfenster mit Abschnitten (`@fsdev/box`, neue Abhängigkeit) und eingeklapptem Verlauf, Öffnen eines Fehlers aus einer Benachrichtigung. Details: `MOD/emt/docs/HANDOVER-2026-11.md`.

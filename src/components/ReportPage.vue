@@ -1,36 +1,45 @@
 <template>
   <div ref="pageElement" class="emt-page" :class="{ 'emt-page--fit': !embedded }">
-    <!-- Always rendered so that a screen reader announces the text when it changes. -->
-    <!-- The result of a tap floats above the tiles (absolute inside the page), so that the tiles do not move down when it appears (a second tap would hit another tile). -->
-    <div class="emt-notice-wrap">
-      <div class="emt-notice" :class="notice ? `emt-notice--${notice.kind}` : ''" role="status" aria-live="polite">{{ notice?.text ?? '' }}</div>
-    </div>
+    <!-- The result of a tap is a toast in the corner of the window (teleported to the body), so that it never pushes the tiles down (a second tap would hit another tile). -->
+    <FlexToastStack :items="toasts" position="top-end" :close-label="translate('EMT_CLOSE')" @close="onToastClose" />
 
     <!-- The location stays in view above the grid area (it does not scroll with the tiles). -->
     <div v-if="loadState === 'ready' && locationEnabled" class="emt-location">
-      <label for="emt-report-location">{{ $translate('EMT_COL_LOCATION') }}</label>
-      <select id="emt-report-location" ref="locationSelect" v-model="locationId">
-        <option value="" disabled>{{ $translate('EMT_SELECT_PLACEHOLDER') }}</option>
-        <option v-for="location in locations" :key="location.LocationId" :value="location.LocationId">{{ location.Path }}</option>
-      </select>
+      <EmtField :id="locationFieldId" :label="translate('EMT_COL_LOCATION')">
+        <!-- Big field for a finger; not searchable, so that no on-screen keyboard opens. The order of the locations is the one of the backend. -->
+        <FlexInput
+          :id="locationFieldId"
+          ref="locationField"
+          type="select"
+          size="l"
+          inputmode="none"
+          :model-value="locationId"
+          :options="locationOptions"
+          :sort-options="false"
+          :searchable="false"
+          :label="translate('EMT_COL_LOCATION')"
+          :placeholder="translate('EMT_SELECT_PLACEHOLDER')"
+          @update:model-value="setLocation"
+        />
+      </EmtField>
     </div>
 
     <!-- The grid area: the whole rest of the page; it scrolls by itself when there are more tiles than room. -->
-    <div class="emt-top">
-      <p v-if="loadState === 'loading'" class="emt-state">{{ $translate('EMT_REPORT_SENDING') }}</p>
+    <div class="emt-top" :aria-busy="loadState === 'loading'">
+      <FlexEmptyState v-if="loadState === 'loading'" variant="loading" :title="translate('EMT_LOADING')" />
 
-      <div v-else-if="loadState === 'failed'" class="emt-state" role="alert">
-        <p>{{ $translate('EMT_REASON_Unavailable') }}</p>
-        <FlexButton type="Primary" size="M" :icon="false" :text="$translate('EMT_RETRY')" :handle-click="loadAll" />
-      </div>
+      <FlexEmptyState v-else-if="loadState === 'failed'" variant="error" :title="translate('EMT_REPORT_LOAD_FAILED')" :message="translate('EMT_REASON_Unavailable')" :retry-label="translate('EMT_RETRY')" @retry="loadAll" />
 
       <template v-else>
-        <p v-if="codes.length === 0" class="emt-state">{{ $translate(workstationScoped ? 'EMT_REPORT_NO_WORKSTATION_CODES' : 'EMT_REPORT_NO_CODES') }}</p>
+        <FlexEmptyState v-if="codes.length === 0" variant="empty" :title="translate('EMT_REPORT_NO_CODES_TITLE')" :message="translate(workstationScoped ? 'EMT_REPORT_NO_WORKSTATION_CODES' : 'EMT_REPORT_NO_CODES')" />
         <ErrorCodeGrid v-else :codes="codes" :error-by-code="errorByCode" :fields="fields" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
       </template>
     </div>
 
-    <!-- One tap on a tile asks once before the error is reported. -->
+    <!--
+      One tap on a tile asks once before the error is reported. The design keeps the own dialog (cross in the header, one big Confirm over the whole width):
+      FlexModal has no close cross and no full-width footer, and its classes must not be changed from outside (overlay rule D3).
+    -->
     <ConfirmReportDialog
       v-if="pendingCode !== null"
       :title="translate('EMT_REPORT_CONFIRM')"
@@ -49,7 +58,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComputedRef } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
-import { FlexButton } from '@fsdev/button';
+import { FlexEmptyState } from '@fsdev/emptystate';
+import { FlexInput } from '@fsdev/input';
+import { FlexToastStack, type FlexToastStackItem } from '@fsdev/toast';
 import { MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { sendRequest } from '@/utils/requests';
@@ -61,6 +72,7 @@ import type { IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncRes
 import type { ErrorCodeOption, ErrorSummary, LocationOption, ModuleConfig } from '@/types';
 import { moduleConfig } from '@fsdev/pluginapi';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
+import EmtField from './EmtField.vue';
 import ConfirmReportDialog from './ConfirmReportDialog.vue';
 
 /** How often the own errors are read again (the tiles show the status of the newest own error per code). */
@@ -85,7 +97,9 @@ const locationEnabled = ref(false);
 /** The backend narrowed the codes to the workstation of the user (an empty list then gets its own text). */
 const workstationScoped = ref(false);
 const locationId = ref('');
-const locationSelect = ref<HTMLSelectElement | null>(null);
+const locationFieldId = `emt-report-location-${uuidv4()}`;
+/** FlexInput exposes `focus()`; for a select it also opens the menu. */
+const locationField = ref<{ focus: () => void; blur: () => void } | null>(null);
 const myErrors = ref<ErrorSummary[]>([]);
 /** The code of the tile that waits for the confirmation. */
 const pendingCode = ref<ErrorCodeOption | null>(null);
@@ -93,11 +107,12 @@ const pendingCode = ref<ErrorCodeOption | null>(null);
 const pendingAt = ref(0);
 const busyCodeId = ref<string | null>(null);
 const pageElement = ref<HTMLElement | null>(null);
-const notice = ref<{ kind: 'success' | 'info' | 'error'; text: string } | null>(null);
+/** The result of the last tap; at most one toast, a new one replaces the old one. */
+const toasts = ref<FlexToastStackItem[]>([]);
+let toastSequence = 0;
 
 /** A request id is reused for the same code until the backend answered, so that a tap repeated after a lost answer is not a second error. */
 const pendingRequestIds = new Map<string, string>();
-let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
 const openByCode = computed(() => openErrorsByCode(myErrors.value, locationEnabled.value && locationId.value !== '' ? locationId.value : null));
@@ -109,10 +124,23 @@ const statusLabels = computed(() => Object.fromEntries(TILE_STATUSES.map((status
 // The page fills the visible part of the shell container, so that only the grid area scrolls, never the shell.
 useFitToViewport(pageElement, () => !props.embedded, [loadState, locationEnabled]);
 
+/** The locations as options of the select, in the order of the backend. */
+const locationOptions = computed(() => locations.value.map((location) => ({ value: location.LocationId, name: location.Path })));
+
+/** Only a location of the list is taken over: a select that is not searchable still hands typed text to the model. */
+function setLocation(value: unknown) {
+  if (typeof value === 'string' && locations.value.some((location) => location.LocationId === value)) {
+    locationId.value = value;
+  }
+}
+
 function showNotice(kind: 'success' | 'info' | 'error', text: string) {
-  notice.value = { kind, text };
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => (notice.value = null), NOTICE_MS);
+  toastSequence += 1;
+  toasts.value = [{ id: toastSequence, variant: kind, title: text, duration: NOTICE_MS }];
+}
+
+function onToastClose(id: string | number) {
+  toasts.value = toasts.value.filter((toast) => toast.id !== id);
 }
 
 async function loadFormData(): Promise<boolean> {
@@ -163,13 +191,16 @@ function onSelect(code: ErrorCodeOption) {
   // This is the reporter's screen: it is always the read only view, also for somebody who may manage errors (they have the error list for that).
   const open = openByCode.value.get(code.ErrorCodeId);
   if (open !== undefined) {
-    openErrorDetail(open.ErrorId, true);
+    openErrorDetail(open.ErrorId, true, open.CodeTitle);
     return;
   }
 
   if (locationEnabled.value && locationId.value === '') {
     showNotice('error', translate('EMT_REPORT_PICK_LOCATION'));
-    locationSelect.value?.focus();
+    // Without any location the menu would only show the control's untranslated "No results".
+    if (locations.value.length > 0) {
+      locationField.value?.focus();
+    }
     return;
   }
 
@@ -231,14 +262,15 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
-// The shell keeps the page alive when another screen opens, but the dialog sits in the body and would stay: close it.
+// The shell keeps the page alive when another screen opens, but the dialog, the toast and an open location menu sit in the body and would stay: close them.
 onDeactivated(() => {
   pendingCode.value = null;
+  toasts.value = [];
+  locationField.value?.blur();
 });
 
 onBeforeUnmount(() => {
   clearInterval(refreshTimer);
-  clearTimeout(noticeTimer);
   document.removeEventListener('visibilitychange', onVisibilityChange);
 });
 
@@ -254,6 +286,11 @@ function onVisibilityChange() {
   padding: 1rem;
 }
 
+/* In the right sheet the panel body already has its padding. */
+.emt-page:not(.emt-page--fit) {
+  padding: 0;
+}
+
 /*
  * Not embedded: the page is as high as the visible part of the shell container (see useFitToViewport) and never scrolls itself;
  * the grid area takes the rest and scrolls on its own when there are more tiles than room.
@@ -264,19 +301,6 @@ function onVisibilityChange() {
   flex-direction: column;
   position: relative;
   overflow: hidden;
-}
-
-/* The result of a tap floats above the top of the grid and never pushes the tiles. */
-.emt-page--fit .emt-notice-wrap {
-  position: static;
-  flex: none;
-}
-
-.emt-page--fit .emt-notice {
-  top: 0.5rem;
-  left: 1rem;
-  right: 1rem;
-  z-index: 10;
 }
 
 .emt-page--fit .emt-location {
@@ -291,69 +315,14 @@ function onVisibilityChange() {
   padding: 0.25rem;
 }
 
-.emt-notice-wrap {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  height: 0;
-}
-
-.emt-notice {
-  position: absolute;
-  top: 0.25rem;
-  left: 0;
-  right: 0;
-  padding: 0.75rem 1rem;
-  border-radius: 6px;
-  font-size: 1.1rem;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-
-.emt-notice:empty {
-  visibility: hidden;
-}
-
-.emt-notice--success {
-  background: #e3f1c8;
-  color: #1a1a1a;
-}
-
-.emt-notice--info {
-  background: #dbe8fb;
-  color: #1a1a1a;
-}
-
-.emt-notice--error {
-  background: #fbdcdc;
-  color: #7a1010;
-}
-
-.emt-state {
-  margin: 1rem 0;
-}
-
 .emt-location {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
   max-width: 28rem;
   margin-bottom: 1rem;
-}
-
-.emt-location select {
-  min-height: 2.75rem;
-  font-size: 1rem;
 }
 
 @media (max-width: 519px) {
   .emt-page {
     padding: 0.5rem;
-  }
-
-  .emt-page--fit .emt-notice {
-    left: 0.5rem;
-    right: 0.5rem;
   }
 }
 </style>

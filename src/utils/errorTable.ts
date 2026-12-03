@@ -44,12 +44,16 @@ export function errorColumnFilter(keySelector: string, translate: (key: string) 
   }
 }
 
-/** Opens the error detail window; readOnly is the reporter's view (only cancel). */
-export function openErrorDetail(errorId: string, readOnly = false) {
+/**
+ * Opens the error detail window; readOnly is the reporter's view (only cancel).
+ * The shell shows `headerTitle` in the header of the right sheet (translated there; a text that is no key stays as it is) and cannot change it
+ * after the window is open, so the title is what the caller knows now: the name of the problem, or else "Error".
+ */
+export function openErrorDetail(errorId: string, readOnly = false, title = '') {
   getEventBus().emit(WEBAPPLICATION_EVENTS.EVENT_ADAPTIVE_WINDOW, {
     PageType: 'adaptive',
     Id: ADAPTIVE_WINDOW.ERROR_DETAIL,
-    Options: { errorId, readOnly },
+    Options: { errorId, readOnly, headerTitle: title || 'EMT_DETAIL' },
     Position: 'right',
     Size: 'middle',
   });

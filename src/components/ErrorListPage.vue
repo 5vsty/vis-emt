@@ -15,35 +15,60 @@
     >
       <template v-for="slot of slots" :key="slot.keySelector" v-slot:[slot.keySelector]="{ objectId }">
         <div class="table-column">
-          <StatusTag v-if="slot.keySelector === 'Status' && getObject(objectId)?.Status" :status="String(getObject(objectId)?.Status)" :label="errorCellText(getObject(objectId)?.Status, 'Status', translate)" />
+          <FlexTag v-if="slot.keySelector === 'Status' && getObject(objectId)?.Status" :tone="statusTone(String(getObject(objectId)?.Status))" :text="errorCellText(getObject(objectId)?.Status, 'Status', translate)" />
           <span v-else>{{ errorCellText(getObject(objectId)?.[slot.keySelector], slot.keySelector, translate) }}</span>
         </div>
       </template>
 
       <template #Button_Column="{ objectId }">
         <div class="table-column btn-column">
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_ERROR')" :handle-click="editHandler(objectId)" />
-          <FlexButton v-if="canCreateTicket() && canOfferTicket(getObject(objectId))" type="Secondary" size="M" :label="false" icon-type="icon-ticket_add" :title="$translate('EMT_CREATE_TICKET')" :handle-click="ticketHandler(objectId)" />
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
+          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_ERROR')" :aria-label="$translate('EMT_EDIT_ERROR')" :handle-click="editHandler(objectId)" />
+          <FlexButton
+            v-if="canCreateTicket() && canOfferTicket(getObject(objectId))"
+            type="Secondary"
+            size="M"
+            :label="false"
+            icon-type="icon-ticket_add"
+            :title="$translate('EMT_CREATE_TICKET')"
+            :aria-label="$translate('EMT_CREATE_TICKET')"
+            :handle-click="ticketHandler(objectId)"
+          />
+          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :aria-label="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
         </div>
       </template>
     </Table>
+
+    <!-- Asks once before an error is deleted for good; the cancel button has the focus first. -->
+    <FlexModal
+      as-confirm
+      confirm-variant="error"
+      :open="confirmDelete.open.value"
+      :title="translate('EMT_DELETE')"
+      :message="confirmDelete.message.value"
+      :confirm-label="translate('EMT_DELETE')"
+      :cancel-label="translate('EMT_CANCEL')"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
+import { FlexModal } from '@fsdev/overlay';
+import { FlexTag } from '@fsdev/tag';
 import Table, { type Column, type DefaultFilter, type DefaultSorting } from '@fsdev/table';
 import { OPEN_STATUSES, TABLES } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
-import StatusTag from './StatusTag.vue';
+import { statusTone } from '@/utils/statusTone';
 import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail } from '@/utils/errorTable';
-import { confirmDeleteError } from '@/utils/confirmDelete';
+import { useConfirmDelete } from '@/composables/useConfirmDelete';
 import { canCreateTicket, canOfferTicket, createTicketForErrorId } from '@/utils/ticketing';
 
 const translate = useTranslate();
+const confirmDelete = useConfirmDelete();
 
 const { getObject } = mapGetters<{
   getObject: ComputedRef<(objectId: string) => Record<string, unknown>>;
@@ -121,7 +146,7 @@ function ticketHandler(objectId: string) {
 function deleteHandler(objectId: string) {
   return (event: MouseEvent) => {
     event.stopPropagation();
-    confirmDeleteError(objectId, closeRightWindows);
+    confirmDelete.askDeleteError(objectId, closeRightWindows);
   };
 }
 </script>

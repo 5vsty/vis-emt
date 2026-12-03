@@ -24,25 +24,40 @@
 
       <template #Button_Column="{ objectId }">
         <div class="table-column btn-column">
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_CODE')" :handle-click="editHandler(objectId)" />
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
+          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_CODE')" :aria-label="$translate('EMT_EDIT_CODE')" :handle-click="editHandler(objectId)" />
+          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :aria-label="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
         </div>
       </template>
     </Table>
+
+    <!-- Asks once before an error code is deleted; the cancel button has the focus first. -->
+    <FlexModal
+      as-confirm
+      confirm-variant="error"
+      :open="confirmDelete.open.value"
+      :title="translate('EMT_DELETE')"
+      :message="confirmDelete.message.value"
+      :confirm-label="translate('EMT_DELETE')"
+      :cancel-label="translate('EMT_CANCEL')"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
+import { FlexModal } from '@fsdev/overlay';
 import Table, { type Column, type DefaultSorting } from '@fsdev/table';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { ADAPTIVE_WINDOW, TABLES, WEBAPPLICATION_EVENTS } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
-import { confirmDeleteErrorCode } from '@/utils/confirmDelete';
+import { useConfirmDelete } from '@/composables/useConfirmDelete';
 
 const translate = useTranslate();
+const confirmDelete = useConfirmDelete();
 
 const { getObject } = mapGetters<{
   getObject: ComputedRef<(objectId: string) => Record<string, unknown>>;
@@ -88,7 +103,8 @@ function openEditor(errorCodeId?: string) {
   getEventBus().emit(WEBAPPLICATION_EVENTS.EVENT_ADAPTIVE_WINDOW, {
     PageType: 'adaptive',
     Id: ADAPTIVE_WINDOW.CODE_EDITOR,
-    Options: { errorCodeId },
+    // The title stands in the header of the right sheet (the shell translates the key).
+    Options: { errorCodeId, headerTitle: errorCodeId === undefined ? 'EMT_NEW_CODE' : 'EMT_EDIT_CODE' },
     Position: 'right',
     Size: 'middle',
   });
@@ -120,7 +136,7 @@ function editHandler(objectId: string) {
 function deleteHandler(objectId: string) {
   return (event: MouseEvent) => {
     event.stopPropagation();
-    confirmDeleteErrorCode(objectId, closeEditor);
+    confirmDelete.askDeleteErrorCode(objectId, closeEditor);
   };
 }
 

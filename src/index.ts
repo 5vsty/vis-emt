@@ -165,7 +165,9 @@ export const initialize: Initialize = (api) => {
     },
     componentId: COMPONENT.REPORT_WINDOW,
     id: ADAPTIVE_WINDOW.REPORT,
-  });
+    // The title in the header of the right sheet (as in statistics, feat/apply-new-control-component); the shell translates it.
+    header: { title: 'EMT_REPORT_ERROR' },
+  } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
 
   ConfigStore.addSystemTrayEntry({
     mainMenuEntry: { id: MENU.REPORT_TRAY, name: 'EMT_REPORT_ERROR', icon: 'icon-warning', priority: 1 },
@@ -181,7 +183,9 @@ export const initialize: Initialize = (api) => {
     },
     componentId: COMPONENT.CODE_EDITOR,
     id: ADAPTIVE_WINDOW.CODE_EDITOR,
-  });
+    // Fallback title; the opener (CatalogPage) sets new / edit as Options.headerTitle.
+    header: { title: 'EMT_EDIT_CODE' },
+  } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
 
   ConfigStore.addAdaptiveWindow({
     availableButtons: {
@@ -191,7 +195,9 @@ export const initialize: Initialize = (api) => {
     },
     componentId: COMPONENT.ERROR_DETAIL,
     id: ADAPTIVE_WINDOW.ERROR_DETAIL,
-  });
+    // Fallback title; the opener (openErrorDetail) sets the name of the problem as Options.headerTitle when it knows it.
+    header: { title: 'EMT_DETAIL' },
+  } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
 
   for (const item of menuItems) {
     addEmtMenuEntry(item);

@@ -57,7 +57,8 @@ export const ADAPTIVE_WINDOW = {
 
 export const WEBAPPLICATION_EVENTS = {
   EVENT_ADAPTIVE_WINDOW: 'EVENT_ADAPTIVE_WINDOW',
-  EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS: 'EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS',
+  /** The shell's string differs from the constant name (WebApplication `utils/eventBusses/constants.js`). */
+  EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS: 'CLOSE_EVENT_ALL_ADAPTIVE_WINDOWS',
 };
 
 export const TRANSLATION_EVENTS = {
