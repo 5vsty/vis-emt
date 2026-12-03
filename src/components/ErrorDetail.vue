@@ -1,43 +1,37 @@
 <template>
   <div class="emt-detail" :aria-label="$translate('EMT_DETAIL')">
     <div class="emt-detail__body">
-      <div class="col-100 form-horizontal">
-        <!-- The reporter's view carries no numbers and codes: the name of the problem is the title. -->
-        <h5 class="px-6 window-title">{{ readOnly ? (error?.CodeTitle ?? '') : `${$translate('EMT_DETAIL')} ${error?.ErrorNumber ?? ''}` }}</h5>
-        <div class="title pb-05"></div>
-      </div>
-
+      <!--
+        The title is in the header of the right sheet (headerTitle of the opener). The shell cannot change it after the window is open,
+        so what the title used to say is a row now: the number for a manager; the name of the problem for the reporter, unless it is the title already.
+        The reporter's view carries no numbers and codes.
+      -->
       <template v-if="error !== undefined">
         <FlexBox :label="$translate('EMT_SECTION_GENERAL')" :initial-expanded="true">
-          <dl class="emt-facts">
-            <dt>{{ $translate('EMT_COL_STATUS') }}</dt>
-            <dd><StatusTag :status="error.Status" :label="$translate('EMT_STATUS_' + error.Status)" /></dd>
+          <div class="emt-rows">
+            <FlexDetailPropertyRow v-if="!readOnly" :label="$translate('EMT_COL_ERROR_NUMBER')" :value="error.ErrorNumber" />
+            <FlexDetailPropertyRow v-else-if="headerTitle !== error.CodeTitle" :label="$translate('EMT_REPORT_CONFIRM_ERROR')" :value="error.CodeTitle" />
+            <FlexDetailPropertyRow :label="$translate('EMT_COL_STATUS')">
+              <template #value><FlexTag :tone="statusTone(error.Status)" :text="$translate('EMT_STATUS_' + error.Status)" /></template>
+            </FlexDetailPropertyRow>
             <template v-if="!readOnly">
-              <dt>{{ $translate('EMT_COL_SEVERITY') }}</dt>
-              <dd>{{ $translate('EMT_SEVERITY_' + error.Severity) }}</dd>
-              <dt>{{ $translate('EMT_COL_ERROR_CODE') }}</dt>
-              <dd>{{ error.ErrorCode }} - {{ error.CodeTitle }}</dd>
+              <FlexDetailPropertyRow :label="$translate('EMT_COL_SEVERITY')" :value="$translate('EMT_SEVERITY_' + error.Severity)" />
+              <FlexDetailPropertyRow :label="$translate('EMT_COL_ERROR_CODE')" :value="`${error.ErrorCode} - ${error.CodeTitle}`" />
             </template>
-            <template v-if="error.LocationPath">
-              <dt>{{ $translate('EMT_COL_LOCATION') }}</dt>
-              <dd>{{ error.LocationPath }}</dd>
-            </template>
-            <template v-if="!readOnly">
-              <dt>{{ $translate('EMT_COL_REPORTER') }}</dt>
-              <dd>{{ error.ReporterName }}</dd>
-            </template>
-            <dt>{{ $translate('EMT_COL_ASSIGNEE') }}</dt>
-            <dd>{{ error.AssigneeName || '-' }}</dd>
-            <template v-if="!readOnly && error.TicketNumber">
-              <dt>{{ $translate('EMT_COL_TICKET') }}</dt>
-              <dd>{{ error.TicketNumber }}<template v-if="error.TicketStatus"> · {{ $translate('EMT_TICKET_STATUS_' + error.TicketStatus) }}</template></dd>
-            </template>
-            <dt>{{ $translate('EMT_COL_REPORTED_AT') }}</dt>
-            <dd>{{ formatDateTime(error.ReportedAt) }}</dd>
-            <dt>{{ $translate('EMT_DESCRIPTION') }}</dt>
-            <!-- The description of the error code (the catalog, current: a change there shows on every error of the code); the own text of an error of an earlier version comes second. -->
-            <dd class="emt-pre">{{ codeDescription || error.Description || '-' }}</dd>
-          </dl>
+            <FlexDetailPropertyRow v-if="error.LocationPath" :label="$translate('EMT_COL_LOCATION')" :value="error.LocationPath" />
+            <FlexDetailPropertyRow v-if="!readOnly" :label="$translate('EMT_COL_REPORTER')" :value="error.ReporterName" />
+            <!-- No assignee: the row shows a dash by itself. -->
+            <FlexDetailPropertyRow :label="$translate('EMT_COL_ASSIGNEE')" :value="error.AssigneeName ?? ''" />
+            <FlexDetailPropertyRow v-if="!readOnly && error.TicketNumber" :label="$translate('EMT_COL_TICKET')" :value="ticketText" />
+            <FlexDetailPropertyRow :label="$translate('EMT_COL_REPORTED_AT')" :value="formatDateTime(error.ReportedAt)" />
+            <!-- The description of the error code (the catalog, current: a change there shows on every error of the code); the own text of an error of an earlier version comes second.
+                 Without a text the slot is left out, so that the row shows a dash. -->
+            <FlexDetailPropertyRow :label="$translate('EMT_DESCRIPTION')">
+              <template v-if="description !== ''" #value
+                ><span class="emt-pre">{{ description }}</span></template
+              >
+            </FlexDetailPropertyRow>
+          </div>
         </FlexBox>
 
         <FlexBox v-if="hasProcessing" :label="$translate('EMT_SECTION_PROCESSING')" :initial-expanded="true">
@@ -53,13 +47,16 @@
             <p v-if="showCreateTicket && !canCreateTicket() && pendingAction === null" class="emt-hint">{{ $translate('EMT_CREATE_TICKET_SOON') }}</p>
 
             <div v-if="pendingAction !== null" class="emt-field">
-              <FieldTextarea v-model="actionText" :label="$translate('EMT_ACTION_TEXT')" :required="textRequired" :error-text="actionTextError" />
+              <EmtField :id="actionFieldId" :label="$translate('EMT_ACTION_TEXT')" :required="textRequired" :error="actionTextError">
+                <template #default="{ describedBy }">
+                  <FlexInput :id="actionFieldId" v-model="actionText" type="textarea" :rows="3" :required="textRequired" :invalid="actionTextError !== ''" :aria-describedby="describedBy" />
+                </template>
+              </EmtField>
               <div class="emt-actions">
                 <FlexButton type="Primary" size="M" icon-type="icon-check" :text="$translate('EMT_CONFIRM')" :state="busy ? 'Disabled' : 'Default'" :handle-click="confirmAction" />
                 <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CANCEL')" :handle-click="cancelAction" />
               </div>
             </div>
-
           </div>
         </FlexBox>
 
@@ -87,8 +84,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type ComputedRef } from 'vue';
+import { v4 as uuidv4 } from 'uuid';
 import { FlexBox } from '@fsdev/box';
 import { FlexButton } from '@fsdev/button';
+import { FlexDetailPropertyRow } from '@fsdev/base';
+import { FlexInput } from '@fsdev/input';
+import { FlexTag } from '@fsdev/tag';
 import { EMT_PERMISSIONS, MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useHasPermission } from '@/composables/useHasAccess';
@@ -97,8 +98,8 @@ import { canCreateTicket, canOfferTicket, createTicketForError } from '@/utils/t
 import { formatDateTime, useTranslate } from '@/utils/format';
 import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorAction, ErrorEvent, ErrorSummary } from '@/types';
-import StatusTag from './StatusTag.vue';
-import FieldTextarea from './FieldTextarea.vue';
+import { statusTone } from '@/utils/statusTone';
+import EmtField from './EmtField.vue';
 
 /** Opened as adaptive window from the error list and the report page; the props are the window's Options. */
 const props = withDefaults(
@@ -106,8 +107,10 @@ const props = withDefaults(
     errorId?: string;
     /** Reporter view: only the cancel action is offered, no editing. */
     readOnly?: boolean;
+    /** The title in the header of the right sheet (set by the opener, see openErrorDetail); taken here so that it does not land on the root element. */
+    headerTitle?: string;
   }>(),
-  { errorId: '', readOnly: false },
+  { errorId: '', readOnly: false, headerTitle: '' },
 );
 
 const translate = useTranslate();
@@ -126,6 +129,8 @@ const busy = ref(false);
 const actionTextError = ref('');
 const pendingAction = ref<ErrorAction | null>(null);
 const actionText = ref('');
+/** Id of the text field of the pending action; the label and the error line refer to it. */
+const actionFieldId = `emt-action-text-${uuidv4()}`;
 
 const TEXT_REQUIRED: ErrorAction[] = ['Resolve', 'Reopen', 'Reject', 'Cancel'];
 
@@ -140,6 +145,16 @@ const textRequired = computed(() => pendingAction.value !== null && TEXT_REQUIRE
 /** The newest entry first: the history is for looking back, what happened last is what one wants to see. */
 const eventsNewestFirst = computed(() => [...events.value].sort((a, b) => b.At - a.At || b.Seq - a.Seq));
 const hasProcessing = computed(() => showCreateTicket.value || canCancel.value || pendingAction.value !== null);
+/** The ticket number with its last known status. */
+const ticketText = computed(() => {
+  const current = error.value;
+  if (current === undefined) {
+    return '';
+  }
+  return current.TicketStatus ? `${current.TicketNumber} · ${translate('EMT_TICKET_STATUS_' + current.TicketStatus)}` : current.TicketNumber;
+});
+/** The description of the error code (current), else the own text of an error of an earlier version. */
+const description = computed(() => codeDescription.value || error.value?.Description || '');
 
 /** Opens the pre-filled ticket draft of the ticketing module; the manager chooses the assignee there. */
 function openTicketDraft() {
@@ -159,7 +174,6 @@ async function load() {
     allowedActions.value = response.AllowedActions ?? [];
     codeDescription.value = response.CodeDescription ?? '';
   }
-
 }
 
 /** Applies the shared change response at once, then reloads the detail (timeline, allowed actions); on a version conflict it is only reloaded. */
@@ -243,48 +257,30 @@ watch(
 </script>
 
 <style scoped>
+/* The panel body of the right sheet has its own padding (8px); FlexBox keeps 12px above the next box by itself, so no own gap. */
 .emt-detail {
   display: flex;
   flex-direction: column;
-  padding-bottom: 1rem;
+  padding-bottom: 8px;
 }
 .emt-detail__body {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-}
-.px-6 {
-  padding-left: 1.5rem;
-  padding-right: 1.5rem;
-}
-/* Keeps the title clear of the back button of the adaptive window. */
-.window-title {
-  padding-left: 1.75rem;
-}
-.pb-05 {
-  padding-bottom: 0.25rem;
 }
 .emt-section {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
-.emt-facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  margin: 0;
-}
-.emt-facts dt {
-  font-weight: 500;
-  color: var(--text-placeholder);
-}
-.emt-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+/* The rows of the General box sit one under the other; the rows draw themselves. */
+.emt-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 .emt-pre {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .emt-field {
   display: flex;

@@ -1,63 +1,72 @@
 <template>
+  <!-- The title (new / edit error code) is in the header of the right sheet: headerTitle of the opener (CatalogPage). -->
   <section class="emt-editor" :aria-label="$translate('EMT_CODE_EDITOR')">
-    <div class="col-100 form-horizontal">
-      <h5 class="title window-title pb-05">{{ isNew ? $translate('EMT_NEW_CODE') : $translate('EMT_EDIT_CODE') }}</h5>
-    </div>
+    <!-- Like the editors of statistics in the right sheet: the form fills the panel, the fields scroll, the buttons stay at the bottom. -->
+    <form class="emt-editor__form" @submit.prevent="save">
+      <div class="emt-editor__fields">
+        <!-- The code is given by the backend (IdManager) when the error code is created and never changes after that: a read-only field says so (it still takes the focus and is read out). -->
+        <EmtField class="emt-field" :id="ids.code" :label="$translate('EMT_COL_ERROR_CODE')" :hint="isNew ? $translate('EMT_CODE_GENERATED') : ''">
+          <template #default="{ describedBy }">
+            <FlexInput :id="ids.code" :model-value="isNew ? $translate('EMT_CODE_AUTO') : form.Code" :readonly="true" :aria-describedby="describedBy" />
+          </template>
+        </EmtField>
 
-    <form @submit.prevent="save">
-      <!-- The code is given by the backend (IdManager) when the error code is created and never changes after that: a disabled field says so. -->
-      <div class="emt-field">
-        <FlexInput control-type="input" type="text" :model-value="isNew ? $translate('EMT_CODE_AUTO') : form.Code" :placeholder="$translate('EMT_COL_ERROR_CODE')" :disabled="true" :note="isNew ? $translate('EMT_CODE_GENERATED') : ''" />
-      </div>
+        <!-- The clear button of the field is off: its name is a text of the control that exists in English only. -->
+        <EmtField class="emt-field" :id="ids.title" :label="$translate('EMT_COL_TITLE')" :required="true" :error="fieldError('Title')">
+          <template #default="{ describedBy }">
+            <FlexInput :id="ids.title" :model-value="form.Title" :required="true" :disabled="busy" :clearable="false" :invalid="fieldError('Title') !== ''" :aria-describedby="describedBy" @update:model-value="setField('Title', $event)" />
+          </template>
+        </EmtField>
 
-      <div class="emt-field">
-        <FlexInput
-          control-type="input"
-          type="text"
-          :model-value="form.Title"
-          :placeholder="$translate('EMT_COL_TITLE')"
-          :required="true"
-          :disabled="busy"
-          :invalid="fieldError('Title') !== ''"
-          :error-text="fieldError('Title')"
-          @update:model-value="setField('Title', $event)"
-        />
-      </div>
+        <EmtField class="emt-field" :id="ids.description" :label="$translate('EMT_DESCRIPTION')" :hint="$translate('EMT_DESCRIPTION_HINT')">
+          <template #default="{ describedBy }">
+            <FlexInput :id="ids.description" type="textarea" :rows="3" :model-value="form.Description" :disabled="busy || !fullLoaded" :aria-describedby="describedBy" @update:model-value="setField('Description', $event)" />
+          </template>
+        </EmtField>
 
-      <div class="emt-field">
-        <FieldTextarea :model-value="form.Description" :label="$translate('EMT_DESCRIPTION')" :note="$translate('EMT_DESCRIPTION_HINT')" :disabled="busy || !fullLoaded" @update:model-value="setField('Description', $event)" />
-      </div>
-
-      <!-- Instructions and group are not offered any more (one text for the operator is enough, nobody could say what the group is for);
+        <!-- Instructions and group are not offered any more (one text for the operator is enough, nobody could say what the group is for);
            what an existing error code already has in them is kept when it is saved. -->
-      <div class="emt-field">
-        <FlexInput control-type="select" :model-value="form.DefaultSeverity" :options="severityOptions" :label="$translate('EMT_COL_SEVERITY')" :disabled="busy" @update:model-value="setSeverity($event)" />
-      </div>
-
-      <div class="emt-field">
-        <FlexCheckbox :model-value="form.Active" :label="$translate('EMT_COL_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
-      </div>
-
-      <!-- Workstations that use this code (read from the workstation data); picking more adds the code to them when this form is saved. -->
-      <FlexBox v-if="workstationSectionVisible" :label="$translate('WORKSTATION_CODE_SECTION')" class="emt-workstations">
-        <div class="emt-field">
+        <!-- The severities stay in their order (Info, Warning, Error, Critical) and one of them is always chosen. -->
+        <EmtField class="emt-field" :id="ids.severity" :label="$translate('EMT_COL_SEVERITY')">
           <FlexInput
-            control-type="select"
-            :multiple="true"
-            :model-value="selectedWorkstations"
-            :options="workstationChoices"
-            :label="$translate('WORKSTATION_CODE_SELECT')"
-            :is-filterable="true"
-            :is-collapse-tags="true"
-            :is-collapse-tags-tooltip="true"
-            :max-collapse-tags="4"
-            :disabled="busy || !canEditWorkstations || !form.Active"
-            @update:model-value="setWorkstations($event)"
+            :id="ids.severity"
+            type="select"
+            :model-value="form.DefaultSeverity"
+            :options="severityOptions"
+            :sort-options="false"
+            :allow-empty="false"
+            :searchable="false"
+            :label="$translate('EMT_COL_SEVERITY')"
+            :disabled="busy"
+            @update:model-value="setSeverity($event)"
           />
-          <span class="emt-hint">{{ $translate('WORKSTATION_CODE_ADD_HINT') }}</span>
+        </EmtField>
+
+        <div class="emt-field">
+          <FlexCheckbox :id="ids.active" :model-value="form.Active" :label="$translate('EMT_COL_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
         </div>
-        <FlexCallout v-if="workstationFailureText !== ''" tone="error" icon="icon-warning">{{ workstationFailureText }}</FlexCallout>
-      </FlexBox>
+
+        <!-- Workstations that use this code (read from the workstation data); picking more adds the code to them when this form is saved. -->
+        <FlexBox v-if="workstationSectionVisible" :label="$translate('WORKSTATION_CODE_SECTION')" class="emt-workstations">
+          <div class="emt-field">
+            <FlexInput
+              control-type="select"
+              :multiple="true"
+              :model-value="selectedWorkstations"
+              :options="workstationChoices"
+              :label="$translate('WORKSTATION_CODE_SELECT')"
+              :is-filterable="true"
+              :is-collapse-tags="true"
+              :is-collapse-tags-tooltip="true"
+              :max-collapse-tags="4"
+              :disabled="busy || !canEditWorkstations || !form.Active"
+              @update:model-value="setWorkstations($event)"
+            />
+            <span class="emt-hint">{{ $translate('WORKSTATION_CODE_ADD_HINT') }}</span>
+          </div>
+          <FlexCallout v-if="workstationFailureText !== ''" tone="error" icon="icon-warning">{{ workstationFailureText }}</FlexCallout>
+        </FlexBox>
+      </div>
 
       <div class="emt-actions">
         <FlexButton type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate(isNew ? 'EMT_CREATE' : 'EMT_SAVE')" :state="busy || !fullLoaded ? 'Disabled' : 'Default'" :handle-click="save" />
@@ -65,6 +74,19 @@
         <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CANCEL')" :handle-click="close" />
       </div>
     </form>
+
+    <!-- Asks once before the error code is deleted; the cancel button has the focus first. -->
+    <FlexModal
+      as-confirm
+      confirm-variant="error"
+      :open="confirmDelete.open.value"
+      :title="$translate('EMT_DELETE')"
+      :message="confirmDelete.message.value"
+      :confirm-label="$translate('EMT_DELETE')"
+      :cancel-label="$translate('EMT_CANCEL')"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
+    />
   </section>
 </template>
 
@@ -74,10 +96,12 @@ import { store } from '@fsdev/pluginapi';
 import { FlexButton } from '@fsdev/button';
 import { FlexInput } from '@fsdev/input';
 import { FlexCheckbox } from '@fsdev/checkbox';
+import { FlexModal } from '@fsdev/overlay';
+import { v4 as uuidv4 } from 'uuid';
+import EmtField from './EmtField.vue';
 import { FlexBox } from '@fsdev/box';
 import { FlexCallout } from '@fsdev/callout';
 import { useErrorCodeWorkstations, type WorkstationSaveFailure } from '@/workstations/useErrorCodeWorkstations';
-import FieldTextarea from './FieldTextarea.vue';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (no box, no tick without it);
 // each plugin injects the element-plus CSS it needs, as in instructions' ReportAreasFilterWindow.
 import 'element-plus/es/components/checkbox/style/css';
@@ -85,7 +109,7 @@ import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { MESSAGE_ID, SEVERITIES, WEBAPPLICATION_EVENTS } from '@/constants';
 import { sendRequest } from '@/utils/requests';
 import { useTranslate } from '@/utils/format';
-import { confirmDeleteErrorCode } from '@/utils/confirmDelete';
+import { useConfirmDelete } from '@/composables/useConfirmDelete';
 import type { IFuncResponseGetErrorCodes, IFuncResponseSaveErrorCode } from '@/messages/backendToFrontend';
 import type { ErrorCodeFull, Severity, ValidationError } from '@/types';
 
@@ -93,9 +117,16 @@ import type { ErrorCodeFull, Severity, ValidationError } from '@/types';
 const props = defineProps<{
   /** Code to edit; undefined creates a new code. */
   errorCodeId?: string;
+  /** The title in the header of the right sheet (set by the opener); taken here so that it does not land on the root element. */
+  headerTitle?: string;
 }>();
 
 const translate = useTranslate();
+const confirmDelete = useConfirmDelete();
+
+/** Ids of the fields: the labels, the error lines and the checkbox refer to them. */
+const idPrefix = `emt-code-${uuidv4()}`;
+const ids = { code: `${idPrefix}-code`, title: `${idPrefix}-title`, description: `${idPrefix}-description`, severity: `${idPrefix}-severity`, active: `${idPrefix}-active` };
 
 interface FormState {
   Code: string;
@@ -225,8 +256,12 @@ function setField(field: TextField, value: unknown) {
   dirty.value = true;
 }
 
+/** Only one of the severities is taken over: a select that is not searchable still hands typed text to the model. */
 function setSeverity(value: unknown) {
-  form.DefaultSeverity = (value as Severity | null) ?? 'Error';
+  if (!(SEVERITIES as readonly unknown[]).includes(value)) {
+    return;
+  }
+  form.DefaultSeverity = value as Severity;
   dirty.value = true;
 }
 
@@ -295,7 +330,7 @@ function remove() {
   if (isNew.value || busy.value) {
     return;
   }
-  confirmDeleteErrorCode(codeId.value, close);
+  confirmDelete.askDeleteErrorCode(codeId.value, close);
 }
 
 onMounted(open);
@@ -329,8 +364,22 @@ watch(
 </script>
 
 <style scoped>
-.emt-editor {
-  padding: 0 1rem 1rem;
+/*
+ * The panel body of the right sheet has its own padding (8px). As in the editors of statistics (feat/apply-new-control-component):
+ * the editor fills the height of the panel, the fields scroll by themselves and the buttons stay at the bottom.
+ */
+.emt-editor,
+.emt-editor__form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.emt-editor__fields {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 8px;
 }
 /* FlexCheckbox fills a checked box with --primary-dark-100, which WebApplication does not declare
    (only the demo host and the visualization module do), so the tick rendered white on white.
@@ -343,19 +392,17 @@ watch(
 .emt-editor :deep(.el-checkbox__input.is-focus .el-checkbox__inner) {
   border-color: var(--primary-dark-100, #343437);
 }
-.title {
-  border-bottom: solid 1px var(--gray-dark);
-  margin-bottom: 1rem;
+/* The checkbox mixes its hover fill from --primary-dark-100 too; without the variable that fill is transparent and wins over the
+   rules above (more specific), so the tick vanished while the pointer stayed on it. Same fallback, more specific. */
+.emt-editor :deep(.el-checkbox:not(.is-disabled):hover .el-checkbox__input.is-checked .el-checkbox__inner),
+.emt-editor :deep(.el-checkbox:not(.is-disabled):hover .el-checkbox__input.is-indeterminate .el-checkbox__inner) {
+  background-color: var(--primary-dark-100, #343437);
+  border-color: var(--primary-dark-100, #343437);
 }
 .emt-field {
   display: flex;
   flex-direction: column;
   margin-bottom: 0.75rem;
-}
-
-/* the title starts where the one of the error detail starts (1.75rem from the window edge: section 1rem + 0.75rem), clear of the back button */
-.window-title {
-  padding-left: 0.75rem;
 }
 
 .emt-workstations {
@@ -369,6 +416,12 @@ watch(
 
 .emt-actions {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  background: var(--background-container);
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
 }
 </style>

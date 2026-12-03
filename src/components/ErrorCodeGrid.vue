@@ -5,8 +5,7 @@
         <button
           type="button"
           class="emt-tile"
-          :class="{ 'emt-tile--busy': busyCodeId === code.ErrorCodeId, 'emt-tile--colored': tileBackground(code) !== undefined }"
-          :style="tileBackground(code) !== undefined ? { background: tileBackground(code) } : undefined"
+          :class="[{ 'emt-tile--busy': busyCodeId === code.ErrorCodeId }, tileToneOf(code) !== undefined ? `emt-tile--tone-${tileToneOf(code)}` : '']"
           :disabled="busyCodeId !== null"
           :aria-busy="busyCodeId === code.ErrorCodeId"
           @click="emit('select', code)"
@@ -16,11 +15,8 @@
             <span v-if="field === 'Title'" class="emt-tile__title" :title="code.Title">{{ code.Title }}</span>
             <span v-else-if="field === 'Code'" class="emt-tile__meta">{{ code.Code }}</span>
             <span v-else-if="field === 'Status' && errorOf(code) !== undefined && busyCodeId !== code.ErrorCodeId" class="emt-tile__state">
-              <StatusTag
-                :status="errorOf(code)?.Status ?? ''"
-                :label="statusLabels[errorOf(code)?.Status ?? ''] ?? ''"
-                :on-color="tileBackground(code) !== undefined"
-              />
+              <!-- On a tile filled with the tone the tag only has an outline, so that it stays readable; on a white tile it is filled. -->
+              <FlexTag :tone="statusTone(errorOf(code)?.Status ?? '')" :text="statusLabels[errorOf(code)?.Status ?? ''] ?? ''" :appearance="tileToneOf(code) !== undefined ? 'outline' : 'filled'" />
             </span>
             <span v-else-if="field === 'ReportedAt' && errorOf(code) !== undefined" class="emt-tile__meta">{{ formatDateTime(errorOf(code)?.ReportedAt ?? 0) }}</span>
             <span v-else-if="field === 'ErrorNumber' && errorOf(code) !== undefined" class="emt-tile__meta">{{ errorOf(code)?.ErrorNumber }}</span>
@@ -33,11 +29,11 @@
 </template>
 
 <script setup lang="ts">
+import { FlexTag } from '@fsdev/tag';
 import type { ErrorCodeOption, ErrorSummary } from '@/types';
 import type { TileField } from '@/utils/errorCodeGrid';
 import { formatDateTime } from '@/utils/format';
-import { tileColor } from '@/utils/statusTone';
-import StatusTag from './StatusTag.vue';
+import { statusTone, tileTone, type StatusTone } from '@/utils/statusTone';
 
 const props = defineProps<{
   codes: ErrorCodeOption[];
@@ -60,10 +56,10 @@ function errorOf(code: ErrorCodeOption): ErrorSummary | undefined {
   return props.errorByCode.get(code.ErrorCodeId);
 }
 
-/** The background of a tile follows the status of its newest error (StatusColors, for the statuses in ReportPage.ColoredTiles); otherwise the tile stays white. */
-function tileBackground(code: ErrorCodeOption): string | undefined {
+/** The tone that fills a tile follows the status of its newest error (StatusColors, for the statuses in ReportPage.ColoredTiles); otherwise the tile stays white. */
+function tileToneOf(code: ErrorCodeOption): StatusTone | undefined {
   const error = errorOf(code);
-  return error === undefined ? undefined : tileColor(error.Status)?.background;
+  return error === undefined ? undefined : tileTone(error.Status);
 }
 </script>
 
@@ -158,6 +154,27 @@ function tileBackground(code: ErrorCodeOption): string | undefined {
 
 .emt-tile--busy {
   opacity: 0.6;
+}
+
+/* A tile filled with the tone of its status: the same host variables as the surface of the tag of that tone (--fstag-<tone>-bg), so tile and tag match. */
+.emt-tile--tone-success {
+  background: var(--success-bg, #ddf1bc);
+}
+
+.emt-tile--tone-warning {
+  background: var(--warning-bg, #ffefe7);
+}
+
+.emt-tile--tone-error {
+  background: var(--error-bg, #f2dede);
+}
+
+.emt-tile--tone-info {
+  background: color-mix(in srgb, var(--blue-409aff, #409aff) 12%, var(--background-primary-interface, #fff));
+}
+
+.emt-tile--tone-neutral {
+  background: var(--gray-dcdcdc, #dcdcdc);
 }
 
 /* Two or more columns: big centred tiles for a finger. */
