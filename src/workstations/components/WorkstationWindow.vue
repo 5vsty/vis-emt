@@ -246,6 +246,8 @@ const removed = ref(false);
 const validationErrors = ref<WorkstationValidationError[]>([]);
 const saveErrorKey = ref('');
 const conflictByName = ref<string | null>(null);
+/** "<code> <name>" of the workstation the chosen user is already assigned to (fills %workstation%). */
+const assignedWorkstation = ref('');
 
 /**
  * Idempotency (NFR-07, EX-17, EX-48): the ClientRequestId is kept while the same form is sent again (e.g. after
@@ -484,6 +486,7 @@ function resetState() {
   validationErrors.value = [];
   saveErrorKey.value = '';
   conflictByName.value = null;
+  assignedWorkstation.value = '';
   dirty.value = false;
   removed.value = false;
   saveToken = null;
@@ -504,7 +507,10 @@ const FIELDS = ['Code', 'Name', 'Position', 'Description', 'ErrorCodeIds', 'Curr
 
 function fieldError(field: string): string {
   const found = validationErrors.value.find((error) => error.Field === field);
-  return found === undefined ? '' : translate(found.MessageKey);
+  if (found === undefined) {
+    return '';
+  }
+  return found.MessageKey === 'WORKSTATION_USER_ALREADY_ASSIGNED' ? translate(found.MessageKey).replace('%workstation%', assignedWorkstation.value) : translate(found.MessageKey);
 }
 
 /** Errors the form cannot place next to a field. */
@@ -575,6 +581,7 @@ async function save() {
   }
   saveErrorKey.value = '';
   conflictByName.value = null;
+  assignedWorkstation.value = '';
   validationErrors.value = validate();
   if (validationErrors.value.length > 0) {
     return;
@@ -607,6 +614,7 @@ async function save() {
   switch (response.Reason) {
     case 'ValidationFailed':
       validationErrors.value = response.ValidationErrors ?? [];
+      assignedWorkstation.value = [response.AssignedWorkstationCode, response.AssignedWorkstationName].filter(Boolean).join(' ');
       saveToken = null;
       break;
     case 'CodeExists':

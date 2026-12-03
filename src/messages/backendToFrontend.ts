@@ -14,6 +14,8 @@ export interface IFuncResponseGetReportFormData extends ResponseBase {
   NoActiveCodes?: boolean;
   /** false = the backend does not read the facility structure; the form has no location field (config Location.Enabled). */
   LocationEnabled?: boolean;
+  /** true = the codes are only those of the user's workstation (missing = false, an older backend). */
+  WorkstationScoped?: boolean;
 }
 
 export interface IFuncResponseSubmitError extends ResponseBase {

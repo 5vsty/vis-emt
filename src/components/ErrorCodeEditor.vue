@@ -7,14 +7,7 @@
     <form @submit.prevent="save">
       <!-- The code is given by the backend (IdManager) when the error code is created and never changes after that: a disabled field says so. -->
       <div class="emt-field">
-        <FlexInput
-          control-type="input"
-          type="text"
-          :model-value="isNew ? $translate('EMT_CODE_AUTO') : form.Code"
-          :placeholder="$translate('EMT_COL_ERROR_CODE')"
-          :disabled="true"
-          :note="isNew ? $translate('EMT_CODE_GENERATED') : ''"
-        />
+        <FlexInput control-type="input" type="text" :model-value="isNew ? $translate('EMT_CODE_AUTO') : form.Code" :placeholder="$translate('EMT_COL_ERROR_CODE')" :disabled="true" :note="isNew ? $translate('EMT_CODE_GENERATED') : ''" />
       </div>
 
       <div class="emt-field">
@@ -32,13 +25,7 @@
       </div>
 
       <div class="emt-field">
-        <FieldTextarea
-          :model-value="form.Description"
-          :label="$translate('EMT_DESCRIPTION')"
-          :note="$translate('EMT_DESCRIPTION_HINT')"
-          :disabled="busy || !fullLoaded"
-          @update:model-value="setField('Description', $event)"
-        />
+        <FieldTextarea :model-value="form.Description" :label="$translate('EMT_DESCRIPTION')" :note="$translate('EMT_DESCRIPTION_HINT')" :disabled="busy || !fullLoaded" @update:model-value="setField('Description', $event)" />
       </div>
 
       <!-- Instructions and group are not offered any more (one text for the operator is enough, nobody could say what the group is for);
@@ -50,6 +37,27 @@
       <div class="emt-field">
         <FlexCheckbox :model-value="form.Active" :label="$translate('EMT_COL_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
       </div>
+
+      <!-- Workstations that use this code (read from the workstation data); picking more adds the code to them when this form is saved. -->
+      <FlexBox v-if="workstationSectionVisible" :label="$translate('WORKSTATION_CODE_SECTION')" class="emt-workstations">
+        <div class="emt-field">
+          <FlexInput
+            control-type="select"
+            :multiple="true"
+            :model-value="selectedWorkstations"
+            :options="workstationChoices"
+            :label="$translate('WORKSTATION_CODE_SELECT')"
+            :is-filterable="true"
+            :is-collapse-tags="true"
+            :is-collapse-tags-tooltip="true"
+            :max-collapse-tags="4"
+            :disabled="busy || !canEditWorkstations || !form.Active"
+            @update:model-value="setWorkstations($event)"
+          />
+          <span class="emt-hint">{{ $translate('WORKSTATION_CODE_ADD_HINT') }}</span>
+        </div>
+        <FlexCallout v-if="workstationFailureText !== ''" tone="error" icon="icon-warning">{{ workstationFailureText }}</FlexCallout>
+      </FlexBox>
 
       <div class="emt-actions">
         <FlexButton type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate(isNew ? 'EMT_CREATE' : 'EMT_SAVE')" :state="busy || !fullLoaded ? 'Disabled' : 'Default'" :handle-click="save" />
@@ -66,6 +74,9 @@ import { store } from '@fsdev/pluginapi';
 import { FlexButton } from '@fsdev/button';
 import { FlexInput } from '@fsdev/input';
 import { FlexCheckbox } from '@fsdev/checkbox';
+import { FlexBox } from '@fsdev/box';
+import { FlexCallout } from '@fsdev/callout';
+import { useErrorCodeWorkstations, type WorkstationSaveFailure } from '@/workstations/useErrorCodeWorkstations';
 import FieldTextarea from './FieldTextarea.vue';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (no box, no tick without it);
 // each plugin injects the element-plus CSS it needs, as in instructions' ReportAreasFilterWindow.
@@ -98,7 +109,24 @@ interface FormState {
 
 type TextField = 'Code' | 'Title' | 'Description' | 'Instructions' | 'Group';
 
-const isNew = computed(() => props.errorCodeId === undefined || props.errorCodeId === '');
+/** Set when the code was created but adding it to a workstation failed: the window then goes on editing that code instead of creating a second one. */
+const createdId = ref('');
+const codeId = computed(() => (props.errorCodeId !== undefined && props.errorCodeId !== '' ? props.errorCodeId : createdId.value));
+const isNew = computed(() => codeId.value === '');
+
+const {
+  visible: workstationSectionVisible,
+  canEdit: canEditWorkstations,
+  choices: workstationChoices,
+  selected: selectedWorkstations,
+  addedIds: addedWorkstationIds,
+  setSelected: setWorkstations,
+  addCodeToPicked,
+} = useErrorCodeWorkstations(codeId, () => translate('WORKSTATION_ERROR_CODE_INACTIVE'));
+const workstationFailures = ref<WorkstationSaveFailure[]>([]);
+const workstationFailureText = computed(() =>
+  workstationFailures.value.length === 0 ? '' : translate('WORKSTATION_CODE_SAVE_FAILED').replace('%workstations%', workstationFailures.value.map((failure) => `${failure.Code} (${failure.Reason})`).join(', ')),
+);
 
 const errorCode = ref<ErrorCodeFull>();
 const form = reactive<FormState>({
@@ -135,7 +163,7 @@ function fillForm(code: ErrorCodeFull) {
  * The catalog table row of this code, read straight from the host object store like the safety
  * instruction window does (a getter function does not reliably re-track a changing id).
  */
-const row = computed<Record<string, unknown> | undefined>(() => (isNew.value ? undefined : store.state.objectStore?.ObjectDictionary?.[props.errorCodeId as string]));
+const row = computed<Record<string, unknown> | undefined>(() => (isNew.value ? undefined : store.state.objectStore?.ObjectDictionary?.[codeId.value]));
 
 /** Fills what the table row already has, so the form is not empty while the full code is loading. */
 function fillFromRow(value: Record<string, unknown>) {
@@ -154,9 +182,9 @@ async function loadCode() {
   if (isNew.value) {
     return;
   }
-  const requestedId = props.errorCodeId;
+  const requestedId = codeId.value;
   const response = await sendRequest<IFuncResponseGetErrorCodes>({ ID: MESSAGE_ID.EMT, funcGetErrorCodes: '', RequestId: '' });
-  if (requestedId !== props.errorCodeId) {
+  if (requestedId !== codeId.value) {
     return;
   }
   const found = response.Successful === true ? (response.ErrorCodes ?? []).find((code) => code.ErrorCodeId === requestedId) : undefined;
@@ -223,10 +251,11 @@ async function save() {
   }
 
   busy.value = true;
+  workstationFailures.value = [];
   const response = await sendRequest<IFuncResponseSaveErrorCode>({
     ID: MESSAGE_ID.EMT,
     funcSaveErrorCode: '',
-    ErrorCodeId: isNew.value ? null : (props.errorCodeId as string),
+    ErrorCodeId: isNew.value ? null : codeId.value,
     ExpectedVersion: errorCode.value?.Version ?? null,
     // ignored by the backend: a new error code gets its code from the IdManager, an existing one keeps its code
     Code: form.Code.trim(),
@@ -237,13 +266,28 @@ async function save() {
     DefaultSeverity: form.DefaultSeverity,
     Active: form.Active,
   });
+
+  if (response.Successful !== true) {
+    busy.value = false;
+    validationErrors.value = response.ValidationErrors ?? [];
+    return;
+  }
+
+  // The code is saved; now add it to the picked workstations (the workstation holds the assignment, same request as its own form).
+  const savedId = isNew.value ? response.ErrorCode?.ErrorCodeId : codeId.value;
+  const failures = workstationSectionVisible.value && canEditWorkstations.value && savedId !== undefined && addedWorkstationIds.value.length > 0 ? await addCodeToPicked(savedId) : [];
   busy.value = false;
 
-  if (response.Successful === true) {
+  if (failures.length === 0) {
     close();
     return;
   }
-  validationErrors.value = response.ValidationErrors ?? [];
+  // Stay open on the saved code (so a new code is not created twice) and say which workstations did not take it.
+  if (savedId !== undefined) {
+    createdId.value = props.errorCodeId ? '' : savedId;
+  }
+  workstationFailures.value = failures;
+  void loadCode();
 }
 
 /** Confirmation and the backend's refusal are shown as overlays; the window closes once the code is gone. */
@@ -251,7 +295,7 @@ function remove() {
   if (isNew.value || busy.value) {
     return;
   }
-  confirmDeleteErrorCode(props.errorCodeId as string, close);
+  confirmDeleteErrorCode(codeId.value, close);
 }
 
 onMounted(open);
@@ -274,6 +318,8 @@ watch(
   () => props.errorCodeId,
   () => {
     errorCode.value = undefined;
+    createdId.value = '';
+    workstationFailures.value = [];
     fillForm({ Code: '', DefaultSeverity: 'Error', Active: true } as ErrorCodeFull);
     validationErrors.value = [];
     dirty.value = false;
@@ -310,6 +356,15 @@ watch(
 /* the title starts where the one of the error detail starts (1.75rem from the window edge: section 1rem + 0.75rem), clear of the back button */
 .window-title {
   padding-left: 0.75rem;
+}
+
+.emt-workstations {
+  margin-bottom: 0.75rem;
+}
+.emt-hint {
+  color: var(--gray-dark);
+  font-size: 0.8em;
+  margin-top: 0.25rem;
 }
 
 .emt-actions {

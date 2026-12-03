@@ -25,7 +25,7 @@
       </div>
 
       <template v-else>
-        <p v-if="codes.length === 0" class="emt-state">{{ $translate('EMT_REPORT_NO_CODES') }}</p>
+        <p v-if="codes.length === 0" class="emt-state">{{ $translate(workstationScoped ? 'EMT_REPORT_NO_WORKSTATION_CODES' : 'EMT_REPORT_NO_CODES') }}</p>
         <ErrorCodeGrid v-else :codes="codes" :error-by-code="errorByCode" :fields="fields" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
       </template>
     </div>
@@ -82,6 +82,8 @@ const loadState = ref<LoadState>('loading');
 const codes = ref<ErrorCodeOption[]>([]);
 const locations = ref<LocationOption[]>([]);
 const locationEnabled = ref(false);
+/** The backend narrowed the codes to the workstation of the user (an empty list then gets its own text). */
+const workstationScoped = ref(false);
 const locationId = ref('');
 const locationSelect = ref<HTMLSelectElement | null>(null);
 const myErrors = ref<ErrorSummary[]>([]);
@@ -119,6 +121,7 @@ async function loadFormData(): Promise<boolean> {
     return false;
   }
   codes.value = gridCodes(response.ErrorCodes ?? []);
+  workstationScoped.value = response.WorkstationScoped === true;
   locations.value = response.Locations ?? [];
   locationEnabled.value = response.LocationEnabled !== false;
   if (locationEnabled.value && !locations.value.some((location) => location.LocationId === locationId.value)) {
@@ -203,7 +206,7 @@ async function confirmReport() {
     return;
   }
 
-  if (response.Reason === 'ErrorCodeInactive') {
+  if (response.Reason === 'ErrorCodeInactive' || response.Reason === 'ErrorCodeNotAssigned') {
     pendingRequestIds.delete(code.ErrorCodeId);
     await loadFormData();
   }

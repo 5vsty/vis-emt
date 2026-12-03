@@ -94,6 +94,9 @@ export interface IFuncResponseCreateWorkstation extends WorkstationResponseBase 
   Workstation?: WorkstationDetail;
   /** true: this ClientRequestId was already processed; Workstation is that record. */
   Duplicate?: boolean;
+  /** With MessageKey WORKSTATION_USER_ALREADY_ASSIGNED: the workstation the user is already assigned to. */
+  AssignedWorkstationCode?: string;
+  AssignedWorkstationName?: string;
 }
 
 export interface IFuncResponseUpdateWorkstation extends WorkstationResponseBase {
@@ -101,6 +104,9 @@ export interface IFuncResponseUpdateWorkstation extends WorkstationResponseBase 
   Workstation?: WorkstationDetail;
   /** With Reason Conflict: who saved in between. */
   ConflictByName?: string;
+  /** With MessageKey WORKSTATION_USER_ALREADY_ASSIGNED: the workstation the user is already assigned to. */
+  AssignedWorkstationCode?: string;
+  AssignedWorkstationName?: string;
 }
 
 export interface IFuncResponseDeleteWorkstation extends WorkstationResponseBase {

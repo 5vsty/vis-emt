@@ -31,6 +31,8 @@ export interface WorkstationSummary {
   /** Built by the backend (07 §3.5); '' when not placed. */
   HallLabel: string;
   FloorLabel: string;
+  /** Ids of the catalog error codes used at the workstation; absent from a backend that does not send them yet. */
+  ErrorCodeIds?: string[];
   Version: number;
 }
 

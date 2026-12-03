@@ -106,6 +106,7 @@ export type Reason =
   | 'NotReporter'
   | 'InvalidAssignee'
   | 'ErrorCodeInactive'
+  | 'ErrorCodeNotAssigned'
   | 'LocationNotFound'
   | 'CodeExists'
   | 'CodeLocked'
