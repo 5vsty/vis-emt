@@ -3,7 +3,7 @@ import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { failedResponse } from '@fsdev/overlay';
 import { MAP_CONTEXT_EVENTS, WORKSTATION_ACTION_BUTTONS, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY, WORKSTATION_VIEW_MODE } from '../constants';
-import { closeWorkstationWindows, emitChangeMode, openWorkstationWindow, requestHallCatalog, requestMapContext, switchToVisualizationPage } from '../hostEvents';
+import { closeWorkstationWindows, emitChangeMode, openWorkstationWindow, requestHallCatalog, requestMapContext, requestMapFocus, switchToVisualizationPage } from '../hostEvents';
 import { onMarkerClicked, setMarkerMode } from '../markerProvider';
 import { beginPlacement, cancelPlacement, getActivePlacementSessionId, newPlacementId } from '../placement/placementClient';
 import { fromPickedPosition } from '../position';
@@ -171,6 +171,14 @@ function runEffect(effect: WorkstationModeEffect) {
     case 'repositionForm':
       formPositionListener?.({ ...effect.position });
       break;
+    case 'focusWorkstation': {
+      const workstations = (store.getters[`${WORKSTATION_STORE_KEY}/getWorkstations`] as WorkstationSummary[] | undefined) ?? [];
+      const position = workstations.find((ws) => ws.Id === effect.workstationId)?.Position ?? null;
+      if (position !== null) {
+        requestMapFocus(position);
+      }
+      break;
+    }
     case 'notify':
       failedResponse('WORKSTATION_VIEW_MODE', effect.key);
       break;
@@ -190,10 +198,11 @@ export function changePosition(workstationId: string) {
 /**
  * Settings "Open in Visualization": closes the window, switches to the Visualization page and enters the
  * Workstation mode as soon as the map is active (`CHANGE_MODE`, once). `startAdd` (Settings "Create"): then
- * starts "Add workstation" right away.
+ * starts "Add workstation" right away. `editWorkstationId` (window of an existing workstation): then opens its
+ * form on the map, as a click on its marker would.
  */
-export function openWorkstationModeOnMap(options: { startAdd?: boolean } = {}) {
-  dispatch({ type: 'enterModeRequested', addSessionId: options.startAdd === true ? newPlacementId() : undefined });
+export function openWorkstationModeOnMap(options: { startAdd?: boolean; editWorkstationId?: string } = {}) {
+  dispatch({ type: 'enterModeRequested', addSessionId: options.startAdd === true ? newPlacementId() : undefined, editWorkstationId: options.editWorkstationId });
   closeWorkstationWindows();
   switchToVisualizationPage();
 }

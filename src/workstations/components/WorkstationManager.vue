@@ -96,7 +96,7 @@ const snapshotState = computed(() => getSnapshotState.value);
 /** EX-20: no workstation at all (the snapshot is the full list of the site). */
 const isEmpty = computed(() => snapshotState.value === 'loaded' && getWorkstations.value.length === 0);
 
-const textSlots = ['Code', 'Active'];
+const textSlots = ['Code', 'Name', 'Active'];
 
 function yesNoLabels(trueKey: string, falseKey: string) {
   return [
@@ -109,6 +109,7 @@ function yesNoLabels(trueKey: string, falseKey: string) {
 function buildColumns(): Column[] {
   return [
     { name: 'WORKSTATION_COL_CODE', slotName: 'Code', sorting: { keySelector: 'Code' } },
+    { name: 'WORKSTATION_COL_NAME', slotName: 'Name', sorting: { keySelector: 'Name' } },
     // Sorted by the "Hall / floor" text, filtered by hall (AC-02 step 5).
     { name: 'WORKSTATION_COL_HALL_FLOOR', slotName: 'HallFloor', sorting: { keySelector: 'HallFloor' }, filter: { type: 'Multiselect', keySelector: 'Hall' } },
     { name: 'WORKSTATION_COL_ACTIVE', slotName: 'Active', sorting: { keySelector: 'Active' }, filter: { type: 'Multiselect', keySelector: 'Active', labelValues: yesNoLabels('WORKSTATION_YES', 'WORKSTATION_NO') } },

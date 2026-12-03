@@ -70,6 +70,11 @@ export interface WorkstationModeState {
    * step). `changeSent`: `CHANGE_MODE` was sent for it; dropped when the map page is left or another mode is shown.
    */
   addOnEnter: { sessionId: string; changeSent: boolean } | null;
+  /**
+   * Settings "Open in Visualization" of an existing workstation: open its form (as a marker click) as soon as the map
+   * is in the Workstation mode. Same life cycle as `addOnEnter`.
+   */
+  editOnEnter: { workstationId: string; changeSent: boolean } | null;
 }
 
 export type WorkstationModeEvent =
@@ -83,8 +88,11 @@ export type WorkstationModeEvent =
   /** `nextSessionId`: fresh id for a step that may start right after this one (reposition of a new workstation). */
   | { type: 'pickingEnded'; sessionId: string; reason: PlacementClientEndReason; rejectReason: PlacementRejectReason | null; position: WorkstationPosition | null; nextSessionId: string }
   | { type: 'formClosed'; formId: number }
-  /** Settings: "Open in Visualization" / "Create" (the page switch itself is done by the controller). `addSessionId`: also start "Add workstation". */
-  | { type: 'enterModeRequested'; addSessionId?: string }
+  /**
+   * Settings: "Open in Visualization" / "Create" (the page switch itself is done by the controller). `addSessionId`: also start
+   * "Add workstation"; `editWorkstationId`: also open the form of that workstation.
+   */
+  | { type: 'enterModeRequested'; addSessionId?: string; editWorkstationId?: string }
   /** Push `Deleted` (BR-31 (c), AC-95 (ii)). */
   | { type: 'subjectDeleted'; workstationId: string };
 
@@ -100,6 +108,8 @@ export type WorkstationModeEffect =
   | { type: 'cancelPicking'; sessionId: string }
   /** The open form of a new workstation takes this point (not saved yet). */
   | { type: 'repositionForm'; formId: number; position: WorkstationPosition }
+  /** Bring the stored position of this workstation into view (nothing when it has none). */
+  | { type: 'focusWorkstation'; workstationId: string }
   /** Translation key of a short notice to the user. */
   | { type: 'notify'; key: string };
 
@@ -125,6 +135,7 @@ export function initialWorkstationModeState(initialRouteViewMode: string | null,
     buttons: { add: false },
     enterModeOnActive: false,
     addOnEnter: null,
+    editOnEnter: null,
   };
 }
 
@@ -199,14 +210,27 @@ function settle(state: WorkstationModeState, effects: WorkstationModeEffect[]): 
       if (next.addOnEnter !== null) {
         next = { ...next, addOnEnter: { ...next.addOnEnter, changeSent: true } };
       }
+      if (next.editOnEnter !== null) {
+        next = { ...next, editOnEnter: { ...next.editOnEnter, changeSent: true } };
+      }
     } else if (ctx.statusMode !== WORKSTATION_VIEW_MODE) {
-      next = { ...next, addOnEnter: null };
+      next = { ...next, addOnEnter: null, editOnEnter: null };
     }
   }
   if (next.addOnEnter !== null && !next.enterModeOnActive && next.inMode) {
     // Settings "Create": the map now shows the Workstation mode ⇒ "Add workstation" (once).
     const sessionId = next.addOnEnter.sessionId;
     next = startAdd({ ...next, addOnEnter: null }, effects, sessionId);
+  }
+  if (next.editOnEnter !== null && !next.enterModeOnActive && next.inMode) {
+    // Settings "Open in Visualization" of a workstation: the map now shows the Workstation mode ⇒ its form and its
+    // position in view (once; the page switch keeps the pan/zoom of the map).
+    const workstationId = next.editOnEnter.workstationId;
+    next = { ...next, editOnEnter: null };
+    if (next.picking === null && next.permissions.read) {
+      next = openForm(closeEverything(next, effects), effects, workstationId, null);
+      effects.push({ type: 'focusWorkstation', workstationId });
+    }
   }
   if (ctx === null || ctx.statusMode !== WORKSTATION_VIEW_MODE) {
     if (next.defaultRequested) {
@@ -232,6 +256,10 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
   if (next.addOnEnter !== null && next.addOnEnter.changeSent && (!ctx.active || (!inMode && ctx.statusMode !== state.ctx?.statusMode))) {
     // Settings "Create" waited for the mode, but the map page was left or another mode is shown.
     next = { ...next, addOnEnter: null };
+  }
+  if (next.editOnEnter !== null && next.editOnEnter.changeSent && (!ctx.active || (!inMode && ctx.statusMode !== state.ctx?.statusMode))) {
+    // Same for the form of a workstation asked for from Settings.
+    next = { ...next, editOnEnter: null };
   }
 
   if (ctx.active && next.closeOnReturn) {
@@ -367,7 +395,12 @@ export function reduceWorkstationMode(state: WorkstationModeState, event: Workst
       if (!state.permissions.read) {
         break;
       }
-      next = { ...state, enterModeOnActive: true, addOnEnter: event.addSessionId !== undefined && state.permissions.create ? { sessionId: event.addSessionId, changeSent: false } : null };
+      next = {
+        ...state,
+        enterModeOnActive: true,
+        addOnEnter: event.addSessionId !== undefined && state.permissions.create ? { sessionId: event.addSessionId, changeSent: false } : null,
+        editOnEnter: event.editWorkstationId !== undefined && event.editWorkstationId !== '' ? { workstationId: event.editWorkstationId, changeSent: false } : null,
+      };
       break;
 
     case 'subjectDeleted': {

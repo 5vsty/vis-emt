@@ -1,7 +1,7 @@
 <template>
   <section class="ws-window" :aria-label="title">
     <div class="col-100 form-horizontal">
-      <h5 class="title pb-05">{{ title }}</h5>
+      <h5 class="title window-title pb-05">{{ title }}</h5>
     </div>
 
     <!-- Only AMF components for controls and notices (05 § Form AMF, RV-14); the description is a native textarea (OQ-F1 = a). -->
@@ -31,32 +31,25 @@
         <FlexCallout v-for="error in generalErrors" :key="error.Field + error.MessageKey" tone="error" icon="icon-warning">{{ $translate(error.MessageKey) }}</FlexCallout>
 
         <form class="ws-form" novalidate @submit.prevent="save">
-          <!-- General: code, state, drawing position and description in one section (everything but the audit). -->
+          <!-- General: code, drawing position, description and, last, active (everything but error codes, user and audit). -->
           <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
             <div class="ws-fields">
-              <template v-if="editable">
-                <FlexInput
-                  v-if="isNew"
-                  control-type="input"
-                  type="text"
-                  :model-value="form.Code"
-                  :placeholder="$translate('WORKSTATION_COL_CODE')"
-                  :required="true"
-                  :disabled="busy"
-                  :invalid="fieldError('Code') !== ''"
-                  :error-text="fieldError('Code')"
-                  :note="$translate('WORKSTATION_CODE_HINT')"
-                  @update:model-value="setText('Code', $event)"
-                />
-                <FlexInput v-else control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('WORKSTATION_COL_CODE')" :readonly="true" />
+              <!-- Code: never typed (disabled, as in the error code window) and hidden while creating; a new workstation gets the next number of the IdManager series WS when it is saved. -->
+              <FlexInput v-if="!isNew" control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('WORKSTATION_CODE')" :readonly="true" :disabled="true" :invalid="fieldError('Code') !== ''" :error-text="fieldError('Code')" />
 
-                <FlexCheckbox :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
-              </template>
-
-              <template v-else>
-                <FlexInput control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('WORKSTATION_COL_CODE')" :readonly="true" />
-                <FlexInput control-type="input" type="text" :model-value="form.Active ? $translate('WORKSTATION_ACTIVE') : $translate('WORKSTATION_INACTIVE')" :placeholder="$translate('WORKSTATION_COL_ACTIVE')" :readonly="true" />
-              </template>
+              <!-- Name: free text, optional. -->
+              <FlexInput
+                v-if="editable"
+                control-type="input"
+                type="text"
+                :model-value="form.Name"
+                :placeholder="$translate('WORKSTATION_NAME')"
+                :disabled="busy"
+                :invalid="fieldError('Name') !== ''"
+                :error-text="fieldError('Name')"
+                @update:model-value="setText('Name', $event)"
+              />
+              <FlexInput v-else control-type="input" type="text" :model-value="form.Name || '-'" :placeholder="$translate('WORKSTATION_NAME')" :readonly="true" />
 
               <!--
                 Drawing position, always read-only (FR-04, AC-66). Settings: hint to the Workstation mode (FR-03).
@@ -68,6 +61,7 @@
                 :model-value="locationValue"
                 :placeholder="$translate('WORKSTATION_LOCATION')"
                 :readonly="true"
+                :disabled="true"
                 :invalid="positionInvalid || fieldError('Position') !== ''"
                 :error-text="fieldError('Position')"
               />
@@ -104,6 +98,10 @@
                 ></textarea>
                 <span v-if="fieldError('Description') !== ''" :id="ids.description + '-error'" class="ws-textarea__error">{{ fieldError('Description') }}</span>
               </div>
+
+              <!-- Active, last field of the section. -->
+              <FlexCheckbox v-if="editable" :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
+              <FlexInput v-else control-type="input" type="text" :model-value="form.Active ? $translate('WORKSTATION_ACTIVE') : $translate('WORKSTATION_INACTIVE')" :placeholder="$translate('WORKSTATION_COL_ACTIVE')" :readonly="true" />
             </div>
           </FlexBox>
 
@@ -156,18 +154,15 @@
             </div>
           </FlexBox>
 
-          <!-- Audit (FR-09), read-only. The backend sends the current name; never the id (it is no name). -->
-          <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_AUDIT')">
-            <div class="ws-fields">
-              <FlexInput control-type="input" type="text" :model-value="auditText(detail.CreatedByName, detail.CreatedAt)" :placeholder="$translate('WORKSTATION_CREATED')" :readonly="true" />
-              <FlexInput control-type="input" type="text" :model-value="auditText(detail.ChangedByName, detail.ChangedAt)" :placeholder="$translate('WORKSTATION_CHANGED')" :readonly="true" />
-            </div>
+          <!-- History (FR-09), read-only, shown like the history of DeviceManager: who did what when, changed fields new / old. -->
+          <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_HISTORY')">
+            <WorkstationHistory :histories="detail.History ?? []" />
           </FlexBox>
 
           <!-- One Save for every change incl. the position (A-46); Delete only in the mode (A-48, A-25: not in Settings). -->
           <div class="ws-actions">
-            <FlexButton v-if="editable" type="Primary" size="M" :icon="false" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
-            <FlexButton type="Secondary" size="M" :icon="false" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
+            <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
+            <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
             <FlexButton v-if="canDeleteHere" class="ws-delete" type="Error" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
           </div>
           <FlexCallout v-if="busy" tone="info" icon="icon-info">{{ $translate('WORKSTATION_SAVING') }}</FlexCallout>
@@ -188,7 +183,8 @@ import { FlexCheckbox } from '@fsdev/checkbox';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (same as the EMT code editor).
 import 'element-plus/es/components/checkbox/style/css';
 import { mapGetters } from '@/stores/storeLib';
-import { formatDateTime, useTranslate } from '@/utils/format';
+import { useTranslate } from '@/utils/format';
+import WorkstationHistory from './WorkstationHistory.vue';
 import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
 import { getWorkstationConfig } from '../config';
 import { confirmDeleteWorkstation } from '../confirmDeleteWorkstation';
@@ -234,7 +230,7 @@ const uid = Math.random().toString(36).slice(2, 10);
 const ids = { description: `ws-description-${uid}` };
 
 type LoadState = 'loading' | 'loaded' | 'notFound' | 'forbidden' | 'error';
-type TextField = 'Code' | 'Description';
+type TextField = 'Name' | 'Description';
 
 const isNew = computed(() => props.workstationId === '');
 const isSettings = computed(() => props.context !== 'map');
@@ -261,7 +257,7 @@ let saveSignature = '';
 let loadSequence = 0;
 
 function emptyForm(): WorkstationFormState {
-  return { Code: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', Position: null, Description: '' };
+  return { Code: '', Name: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', Position: null, Description: '' };
 }
 
 /** Edit needs Edit (+Read); create needs Create (+Read); otherwise read-only (FR-03, EX-24, AC-104). */
@@ -291,11 +287,6 @@ const loadErrorKey = computed(() => {
 });
 
 const conflictText = computed(() => translate('WORKSTATION_REASON_Conflict').replace('%name%', conflictByName.value ?? ''));
-
-/** '' from the backend = UserManager does not know the user (the id is no name, so it is not shown). */
-function auditText(user: string, at: number): string {
-  return `${user || translate('WORKSTATION_UNKNOWN_USER')}, ${formatDateTime(at)}`;
-}
 
 /* ---------------- error codes / current user ---------------- */
 
@@ -418,12 +409,12 @@ function startChangePosition() {
   changePosition(props.workstationId);
 }
 
-/** Settings: go to the Visualization page in the Workstation mode (the window closes). */
+/** Settings: go to the Visualization page in the Workstation mode (the window closes) and open this workstation's form there. */
 function openInVisualization() {
   if (busy.value) {
     return;
   }
-  openWorkstationModeOnMap();
+  openWorkstationModeOnMap(isNew.value ? {} : { editWorkstationId: props.workstationId });
 }
 
 /**
@@ -435,7 +426,8 @@ const pendingMarker = computed(() => {
   if (isSettings.value || form.Position === null || !positionUnsaved.value) {
     return null;
   }
-  return { workstationId: props.workstationId, position: { ...form.Position }, label: form.Code.trim() };
+  // a new workstation has no code before it is saved: its name labels the pending marker then
+  return { workstationId: props.workstationId, position: { ...form.Position }, label: form.Code.trim() || form.Name.trim() };
 });
 watch(pendingMarker, (pending) => setPendingMarker(pending, pendingOwner), { immediate: true });
 
@@ -480,6 +472,7 @@ function applyPickedPosition() {
 
 function fillForm(value: WorkstationDetail) {
   form.Code = value.Code;
+  form.Name = value.Name ?? '';
   form.Active = value.Active;
   form.Position = value.Position ?? null;
   form.Description = value.Description ?? '';
@@ -507,7 +500,7 @@ function setActive(value: boolean) {
   dirty.value = true;
 }
 
-const FIELDS = ['Code', 'Position', 'Description', 'ErrorCodeIds', 'CurrentUserId'];
+const FIELDS = ['Code', 'Name', 'Position', 'Description', 'ErrorCodeIds', 'CurrentUserId'];
 
 function fieldError(field: string): string {
   const found = validationErrors.value.find((error) => error.Field === field);
@@ -520,13 +513,8 @@ const generalErrors = computed(() => validationErrors.value.filter((error) => !F
 /** Same rules as the server (07 §3.3), so most mistakes are shown without a round trip. */
 function validate(): WorkstationValidationError[] {
   const errors: WorkstationValidationError[] = [];
-  if (isNew.value) {
-    const code = form.Code.trim();
-    if (code === '') {
-      errors.push({ Field: 'Code', MessageKey: 'WORKSTATION_CODE_REQUIRED' });
-    } else if (!WORKSTATION_LIMITS.CODE_PATTERN.test(code)) {
-      errors.push({ Field: 'Code', MessageKey: 'WORKSTATION_CODE_FORMAT' });
-    }
+  if (form.Name.trim().length > WORKSTATION_LIMITS.NAME_MAX) {
+    errors.push({ Field: 'Name', MessageKey: 'WORKSTATION_NAME_TOO_LONG' });
   }
   if (form.Description.trim().length > WORKSTATION_LIMITS.DESCRIPTION_MAX) {
     errors.push({ Field: 'Description', MessageKey: 'WORKSTATION_DESCRIPTION_TOO_LONG' });
@@ -571,6 +559,7 @@ function reload() {
 
 function buildPayload() {
   return {
+    Name: form.Name.trim(),
     Active: form.Active,
     Position: form.Position,
     Description: form.Description.trim(),
@@ -600,7 +589,7 @@ async function save() {
 
   busy.value = true;
   const response = isNew.value
-    ? await sendWorkstationRequest<IFuncResponseCreateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcCreateWorkstation: '', Code: form.Code.trim(), ...payload }, saveToken)
+    ? await sendWorkstationRequest<IFuncResponseCreateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcCreateWorkstation: '', ...payload }, saveToken)
     : await sendWorkstationRequest<IFuncResponseUpdateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcUpdateWorkstation: '', WorkstationId: props.workstationId, ExpectedVersion: detail.value?.Version ?? 0, ...payload }, saveToken);
   busy.value = false;
 
@@ -683,6 +672,24 @@ watch(getLastChanged, (change) => {
 .ws-window {
   padding: 0 1rem 1rem;
 }
+
+/*
+ * Sections keep the card of FlexBox (@fsdev/box), with less room than its 16px: 0.75rem around the content and between the fields,
+ * the spacing of the error code window (ErrorCodeEditor.vue).
+ */
+.ws-window :deep(.boxHeader) {
+  min-height: 0;
+  padding: 0.75rem 0.75rem 0.5rem;
+}
+.ws-window :deep(.collapsable-wrapper) {
+  padding: 0 0.75rem;
+}
+.ws-window :deep(.collapsable-wrapper.is-expanded) {
+  padding-bottom: 0.75rem;
+}
+.ws-window :deep(.collapsable-block) {
+  gap: 0.75rem;
+}
 .ws-window :deep(.el-checkbox__input.is-checked .el-checkbox__inner),
 .ws-window :deep(.el-checkbox__input.is-indeterminate .el-checkbox__inner) {
   background-color: var(--primary-dark-100, #343437);
@@ -694,6 +701,10 @@ watch(getLastChanged, (change) => {
 .title {
   border-bottom: solid 1px var(--gray-dark);
   margin-bottom: 1rem;
+}
+/* clear of the back button of the window, as the title of the error code window (ErrorCodeEditor.vue) */
+.window-title {
+  padding-left: 0.75rem;
 }
 .ws-body,
 .ws-form {

@@ -34,7 +34,27 @@ export interface WorkstationSummary {
   Version: number;
 }
 
+/** One changed field of a history entry (values as shown at the time; '' = empty). */
+export interface WorkstationHistoryChange {
+  FieldName: string;
+  OldValue: string | null;
+  NewValue: string | null;
+}
+
+/** One history entry, the shape of DeviceManager's history (Type 0 = field changes, 1 = event); PerformedDate in epoch ms. */
+export interface WorkstationHistoryItem {
+  PerformedDate: number;
+  UserId: string;
+  /** Looked up when read; '' when UserManager does not know the user. */
+  UserName: string;
+  Type: 0 | 1;
+  EventName: string | null;
+  Changes: WorkstationHistoryChange[];
+}
+
 export interface WorkstationDetail extends WorkstationSummary {
+  /** Free text; '' when none. */
+  Name: string;
   Description: string;
   /** Ids of the catalog error codes used at the workstation. */
   ErrorCodeIds: string[];
@@ -50,6 +70,8 @@ export interface WorkstationDetail extends WorkstationSummary {
   ChangedBy: string;
   ChangedByName: string;
   ChangedAt: number;
+  /** Newest first. */
+  History: WorkstationHistoryItem[];
 }
 
 export type WorkstationReason = 'Forbidden' | 'NotFound' | 'ValidationFailed' | 'CodeExists' | 'CodeImmutable' | 'Conflict' | 'Unavailable' | 'Internal';
@@ -221,6 +243,7 @@ export interface WorkstationUserOption {
 /** The window's form fields (07 §8 `form`). */
 export interface WorkstationFormState {
   Code: string;
+  Name: string;
   Active: boolean;
   ErrorCodeIds: string[];
   /** '' = nobody. */

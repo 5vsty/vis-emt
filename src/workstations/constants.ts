@@ -150,6 +150,12 @@ export const MAP_CONTEXT_EVENTS = {
   CONTEXT: 'VISUALIZATION_MAP_CONTEXT',
 } as const;
 
+/** Same string as `MAP_FOCUS_EVENTS` in VIS/visualization `js/constants.js`. */
+export const MAP_FOCUS_EVENTS = {
+  /** P → V `{ position: { x, y, z, hall, floor } }`: bring the position into view (only while LocationOverview is active). */
+  FOCUS: 'VISUALIZATION_MAP_FOCUS',
+} as const;
+
 /**
  * Shell events (07 §5.7; same values as WebApplication `utils/eventBusses/constants.js` and
  * `components/bosch/Constants.js`; not imported to keep this folder self-contained).
@@ -170,7 +176,7 @@ export const WORKSTATION_HOST_EVENTS = {
 
 /** Field limits, same as the server rules (07 §3.3). */
 export const WORKSTATION_LIMITS = {
-  CODE_PATTERN: /^[A-Za-z0-9_-]{1,20}$/,
+  NAME_MAX: 100,
   DESCRIPTION_MAX: 1000,
 } as const;
 

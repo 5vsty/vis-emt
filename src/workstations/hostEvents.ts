@@ -1,5 +1,5 @@
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
-import { MAP_CONTEXT_EVENTS, MARKER_LAYER_EVENTS, WORKSTATION_ADAPTIVE_WINDOW, WORKSTATION_HOST_EVENTS, WORKSTATION_VISUALIZATION_PAGE_KEY } from './constants';
+import { MAP_CONTEXT_EVENTS, MAP_FOCUS_EVENTS, MARKER_LAYER_EVENTS, WORKSTATION_ADAPTIVE_WINDOW, WORKSTATION_HOST_EVENTS, WORKSTATION_VISUALIZATION_PAGE_KEY } from './constants';
 import type { WorkstationPosition, WorkstationWindowContext } from './types';
 
 /** Options of the adaptive window = props of `WorkstationWindow.vue` (07 §5.7 `Options`). */
@@ -54,6 +54,13 @@ export function requestHallCatalog() {
 /** Asks Visualization for its map context (07 §5.3); answered while LocationOverview exists. */
 export function requestMapContext() {
   getEventBus().emit(MAP_CONTEXT_EVENTS.REQUEST, {});
+}
+
+/** Asks Visualization to bring a stored position into view (its hall fills the map, the point is centred). */
+export function requestMapFocus(position: WorkstationPosition) {
+  getEventBus().emit(MAP_FOCUS_EVENTS.FOCUS, {
+    position: { x: position.X, y: position.Y, z: position.Z, hall: position.Hall, floor: position.Floor },
+  });
 }
 
 /** Switches the shell to the Visualization page (`EVENT_PAGE_SWITCH`), keeping its pan/zoom. */

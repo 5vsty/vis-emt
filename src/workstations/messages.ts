@@ -26,7 +26,8 @@ export interface IFuncCreateWorkstation {
   ID: ID;
   /** Token = ClientRequestId; reused when the same save is sent again (idempotency, NFR-07). */
   funcCreateWorkstation: string;
-  Code: string;
+  /** No code: the backend draws it from the IdManager series WS. */
+  Name?: string;
   Active?: boolean;
   Position?: WorkstationPosition | null;
   Description?: string;
@@ -41,6 +42,7 @@ export interface IFuncUpdateWorkstation {
   funcUpdateWorkstation: string;
   WorkstationId: string;
   ExpectedVersion: number;
+  Name: string;
   Active: boolean;
   /** null removes the position. */
   Position: WorkstationPosition | null;
