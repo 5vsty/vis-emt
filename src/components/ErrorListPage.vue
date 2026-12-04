@@ -1,42 +1,33 @@
 <template>
   <div class="emt-page">
-    <Table
-      class="flexlog-table"
+    <FlexTable
+      class="emt-table"
       :columns="columns"
-      :rowHeight="48"
-      :modelId="TABLES.ERROR_LIST"
-      :defaultSorting="defaultSorting"
-      :defaultFilter="defaultFilter"
-      :CSVExport="false"
-      scrollTarget="DynamicWindow"
-      :selectRowCallback="selectRow"
-      :deselectRowCallback="closeRightWindows"
-      :deselectBeforeSelect="false"
+      :rows="rows"
+      row-key="ErrorId"
+      header="inline"
+      scroll="overlay"
+      search
+      v-model:query="query"
+      filter-mode="external"
+      sort-mode="external"
+      :tools="['refresh']"
+      :loading="loading"
+      :error="loadError"
+      v-model:filters="filters"
+      v-model:sort="sort"
+      :row-status="rowStatus"
+      :status-labels="statusLabels"
+      status-field="Status"
+      :row-actions="rowActions"
+      @open="openRow"
+      @row-action="onRowAction"
+      @tool="onTool"
+      @retry="reload"
     >
-      <template v-for="slot of slots" :key="slot.keySelector" v-slot:[slot.keySelector]="{ objectId }">
-        <div class="table-column">
-          <FlexTag v-if="slot.keySelector === 'Status' && getObject(objectId)?.Status" :tone="statusTone(String(getObject(objectId)?.Status))" :text="errorCellText(getObject(objectId)?.Status, 'Status', translate)" />
-          <span v-else>{{ errorCellText(getObject(objectId)?.[slot.keySelector], slot.keySelector, translate) }}</span>
-        </div>
-      </template>
-
-      <template #Button_Column="{ objectId }">
-        <div class="table-column btn-column">
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_ERROR')" :aria-label="$translate('EMT_EDIT_ERROR')" :handle-click="editHandler(objectId)" />
-          <FlexButton
-            v-if="canCreateTicket() && canOfferTicket(getObject(objectId))"
-            type="Secondary"
-            size="M"
-            :label="false"
-            icon-type="icon-ticket_add"
-            :title="$translate('EMT_CREATE_TICKET')"
-            :aria-label="$translate('EMT_CREATE_TICKET')"
-            :handle-click="ticketHandler(objectId)"
-          />
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :aria-label="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
-        </div>
-      </template>
-    </Table>
+      <template #cell-ReportedAt="{ row }">{{ errorCellText(row.ReportedAt, 'ReportedAt', translate) }}</template>
+      <template #cell-Severity="{ row }">{{ errorCellText(row.Severity, 'Severity', translate) }}</template>
+    </FlexTable>
 
     <!-- Asks once before an error is deleted for good; the cancel button has the focus first. -->
     <FlexModal
@@ -54,124 +45,105 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type ComputedRef } from 'vue';
-import { FlexButton } from '@fsdev/button';
+/**
+ * SPIKE table 8 (8.0.1-table-ai-component.1): the rows come from the server table ERROR_LIST of the backend, the same one table 7 used
+ * (useServerTable, filter and sort on the server, `filterMode`/`sortMode` "external"); the backend keeps the rows up to date by itself.
+ */
+import { computed, ref } from 'vue';
 import { FlexModal } from '@fsdev/overlay';
-import { FlexTag } from '@fsdev/tag';
-import Table, { type Column, type DefaultFilter, type DefaultSorting } from '@fsdev/table';
-import { OPEN_STATUSES, TABLES } from '@/constants';
-import { mapGetters } from '@/stores/storeLib';
+import { FlexTable, type FlexTableColumn, type FlexTableFilters, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table8';
+import { OPEN_STATUSES, SEVERITIES, STATUSES, TABLES } from '@/constants';
 import { useTranslate } from '@/utils/format';
 import { statusTone } from '@/utils/statusTone';
-import { closeRightWindows, errorCellText, errorColumnFilter, openErrorDetail } from '@/utils/errorTable';
+import { closeRightWindows, errorCellText, openErrorDetail } from '@/utils/errorTable';
 import { useConfirmDelete } from '@/composables/useConfirmDelete';
+import { useServerTable } from '@/composables/useServerTable';
 import { canCreateTicket, canOfferTicket, createTicketForErrorId } from '@/utils/ticketing';
 
 const translate = useTranslate();
 const confirmDelete = useConfirmDelete();
 
-const { getObject } = mapGetters<{
-  getObject: ComputedRef<(objectId: string) => Record<string, unknown>>;
-}>('objectStore');
+/** Only unfinished errors are shown at first (FR-18); the user changes it in the status filter like any other filter. */
+const filters = ref<FlexTableFilters>({ Status: [...OPEN_STATUSES] });
+const sort = ref<FlexTableSort | null>({ key: 'ReportedAt', dir: 'desc' });
+const query = ref('');
 
-/** Table columns; the key selectors are the column names published by the backend (07 §2.4). */
-const slots = [
-  { keySelector: 'ErrorNumber' },
-  { keySelector: 'ReportedAt' },
-  { keySelector: 'LocationPath' },
-  { keySelector: 'ErrorCode' },
-  { keySelector: 'CodeTitle' },
-  { keySelector: 'Severity' },
-  { keySelector: 'Status' },
-  { keySelector: 'TicketNumber' },
-  { keySelector: 'ReporterName' },
-];
+/** The text columns list every value the backend reports for them (FilterValues), not only those of the loaded rows (table M6). */
+function serverOptions(key: string) {
+  return filterValues.value[key] ?? [];
+}
 
-/** Every column has a filter; the key selector of the filter is the column of the row (the sorting of the error number uses the numeric one). */
-const columns = computed(
-  () =>
-    [
-      { name: 'EMT_COL_ERROR_NUMBER', slotName: 'ErrorNumber', sorting: { keySelector: 'Number' }, filter: errorColumnFilter('ErrorNumber', translate) },
-      { name: 'EMT_COL_REPORTED_AT', slotName: 'ReportedAt', sorting: { keySelector: 'ReportedAt' }, filter: errorColumnFilter('ReportedAt', translate) },
-      { name: 'EMT_COL_LOCATION', slotName: 'LocationPath', sorting: { keySelector: 'LocationPath' }, filter: errorColumnFilter('LocationPath', translate) },
-      { name: 'EMT_COL_ERROR_CODE', slotName: 'ErrorCode', sorting: { keySelector: 'ErrorCode' }, filter: errorColumnFilter('ErrorCode', translate) },
-      { name: 'EMT_COL_CODE_TITLE', slotName: 'CodeTitle', sorting: { keySelector: 'CodeTitle' }, filter: errorColumnFilter('CodeTitle', translate) },
-      { name: 'EMT_COL_SEVERITY', slotName: 'Severity', sorting: { keySelector: 'Severity' }, filter: errorColumnFilter('Severity', translate) },
-      { name: 'EMT_COL_STATUS', slotName: 'Status', sorting: { keySelector: 'Status' }, filter: errorColumnFilter('Status', translate) },
-      { name: 'EMT_COL_TICKET', slotName: 'TicketNumber', sorting: { keySelector: 'TicketNumber' }, filter: errorColumnFilter('TicketNumber', translate) },
-      { name: 'EMT_COL_REPORTER', slotName: 'ReporterName', sorting: { keySelector: 'ReporterName' }, filter: errorColumnFilter('ReporterName', translate) },
-      { name: '', slotName: 'Button_Column', sorting: false },
-    ] as Column[],
-);
+const columns = computed<FlexTableColumn[]>(() => [
+  { key: 'ErrorNumber', label: translate('EMT_COL_ERROR_NUMBER'), sortKey: 'Number', options: serverOptions('ErrorNumber') },
+  { key: 'ReportedAt', label: translate('EMT_COL_REPORTED_AT'), kind: 'date' },
+  { key: 'LocationPath', label: translate('EMT_COL_LOCATION'), options: serverOptions('LocationPath') },
+  { key: 'ErrorCode', label: translate('EMT_COL_ERROR_CODE'), options: serverOptions('ErrorCode') },
+  { key: 'CodeTitle', label: translate('EMT_COL_CODE_TITLE'), options: serverOptions('CodeTitle') },
+  { key: 'Severity', label: translate('EMT_COL_SEVERITY'), options: SEVERITIES.map((value) => ({ value, label: translate('EMT_SEVERITY_' + value) })) },
+  { key: 'Status', label: translate('EMT_COL_STATUS'), statusTag: true, options: STATUSES.map((value) => ({ value, label: translate('EMT_STATUS_' + value) })) },
+  { key: 'TicketNumber', label: translate('EMT_COL_TICKET'), options: serverOptions('TicketNumber') },
+  { key: 'ReporterName', label: translate('EMT_COL_REPORTER'), options: serverOptions('ReporterName') },
+]);
 
-const defaultSorting: DefaultSorting = {
-  columnName: 'EMT_COL_REPORTED_AT',
-  direction: 'Descending',
-};
+const { rows, loading, error, filterValues, reload } = useServerTable({ modelId: TABLES.ERROR_LIST, rowKey: 'ErrorId', columns, filters, sort, query });
 
-/**
- * Only unfinished errors are shown at first (FR-18). The column name is the NAME of the column (not its key selector): the table sets the value
- * into the filter of that column, where the user can change it. With the key selector the table would send it as a second, fixed filter of the
- * status next to the one of the user, and the query would fail.
- */
-const defaultFilter: DefaultFilter = {
-  columnName: 'EMT_COL_STATUS',
-  values: [...OPEN_STATUSES],
-};
+const loadError = computed(() => (error.value === null ? null : translate('EMT_REASON_' + (error.value === 'Denied' ? 'Forbidden' : 'Unavailable'))));
 
-/** @fsdev/table calls this with (objectId, modelId); the row's object id is the error id (ManualDictTable key). */
-function selectRow(objectId: string) {
-  if (objectId) {
-    openErrorDetail(objectId);
+const statusLabels = computed(() => Object.fromEntries(STATUSES.map((value) => [value, translate('EMT_STATUS_' + value)])));
+
+function rowStatus(row: FlexTableRow): string {
+  return statusTone(String(row.Status));
+}
+
+function rowActions(row: FlexTableRow): Array<FlexTableRowAction | false> {
+  return [
+    { id: 'edit', label: translate('EMT_EDIT_ERROR'), icon: 'pencil' },
+    canCreateTicket() && canOfferTicket(row) && { id: 'ticket', label: translate('EMT_CREATE_TICKET'), icon: 'ticket_add' },
+    { id: 'delete', label: translate('EMT_DELETE'), icon: 'trash' },
+  ];
+}
+
+function openRow(row: FlexTableRow) {
+  openErrorDetail(String(row.ErrorId));
+}
+
+/** The row of the event is a copy: only its key is used. */
+function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
+  const errorId = String(row.ErrorId);
+  switch (id) {
+    case 'edit':
+      openErrorDetail(errorId);
+      break;
+    case 'ticket':
+      void createTicketForErrorId(errorId);
+      break;
+    case 'delete':
+      confirmDelete.askDeleteError(errorId, closeRightWindows);
+      break;
   }
 }
 
-/** FlexButton takes a handler, not a listener, so the click is stopped here — otherwise the row's selectRowCallback fires too. */
-function editHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    openErrorDetail(objectId);
-  };
-}
-
-/** Opens the ticket draft of the ticketing module for the error of the row. */
-function ticketHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    void createTicketForErrorId(objectId);
-  };
-}
-
-/** The deleted error may still be open in the detail window, so that is closed too. */
-function deleteHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    confirmDelete.askDeleteError(objectId, closeRightWindows);
-  };
+function onTool({ id }: { id: string }) {
+  if (id === 'refresh') {
+    reload();
+  }
 }
 </script>
 
 <style scoped>
+/*
+ * SPIKE table 8: `isolation: isolate` keeps the z-index of the FlexTable chrome (3) inside the page, so the service status overlay of
+ * the shell (HorizonServiceStatus, position fixed, z-index 1, same stacking context #content) stays above the table and can be closed.
+ */
 .emt-page {
-  padding: 1rem;
-}
-.flexlog-table :deep(.table-header .header-row) {
-  gap: 8px;
-}
-.table-column {
-  align-content: center;
-  height: 100%;
-  overflow: hidden;
-  display: inline-block;
-  text-overflow: ellipsis;
-  width: 100%;
-}
-.btn-column {
+  box-sizing: border-box;
   display: flex;
-  flex-direction: row;
-  gap: 8px;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 8px;
+  flex-direction: column;
+  height: 100%;
+  isolation: isolate;
+}
+.emt-table {
+  flex: 1;
+  min-height: 0;
 }
 </style>

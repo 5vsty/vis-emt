@@ -1,11 +1,12 @@
 <template>
-  <div class="emt-confirm-footer">
+  <FlexStack direction="row" gap="s" wrap>
     <FlexButton type="Error" size="M" icon-type="icon-trash" :text="$translate('EMT_DELETE')" :handle-click="onConfirm" />
     <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CANCEL')" :handle-click="closeOverlay" />
-  </div>
+  </FlexStack>
 </template>
 
 <script setup lang="ts">
+import { FlexStack } from '@fsdev/base';
 import { FlexButton } from '@fsdev/button';
 
 /**
@@ -22,11 +23,3 @@ function onConfirm() {
   props.closeOverlay();
 }
 </script>
-
-<style scoped>
-.emt-confirm-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-</style>

@@ -15,8 +15,11 @@
             <span v-if="field === 'Title'" class="emt-tile__title" :title="code.Title">{{ code.Title }}</span>
             <span v-else-if="field === 'Code'" class="emt-tile__meta">{{ code.Code }}</span>
             <span v-else-if="field === 'Status' && errorOf(code) !== undefined && busyCodeId !== code.ErrorCodeId" class="emt-tile__state">
-              <!-- On a tile filled with the tone the tag only has an outline, so that it stays readable; on a white tile it is filled. -->
-              <FlexTag :tone="statusTone(errorOf(code)?.Status ?? '')" :text="statusLabels[errorOf(code)?.Status ?? ''] ?? ''" :appearance="tileToneOf(code) !== undefined ? 'outline' : 'filled'" />
+              <!--
+                Designer review 2026-12-04: the filled pill of FlexTag at size l (28px, 13.3px), as in the gallery. A tile filled with the tone has the
+                surface of that tone, so the tag there has no tone (neutral surface) and stays visible; on a white tile it carries the tone of the status.
+              -->
+              <FlexTag size="l" :tone="tileToneOf(code) !== undefined ? '' : statusTone(errorOf(code)?.Status ?? '')" :text="statusLabels[errorOf(code)?.Status ?? ''] ?? ''" />
             </span>
             <span v-else-if="field === 'ReportedAt' && errorOf(code) !== undefined" class="emt-tile__meta">{{ formatDateTime(errorOf(code)?.ReportedAt ?? 0) }}</span>
             <span v-else-if="field === 'ErrorNumber' && errorOf(code) !== undefined" class="emt-tile__meta">{{ errorOf(code)?.ErrorNumber }}</span>
