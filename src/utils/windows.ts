@@ -13,8 +13,3 @@ export function openWindow(id: string, options: Record<string, unknown> = {}, si
     Size: size,
   });
 }
-
-/** Trigger string for a system tray entry that opens an adaptive window. */
-export function openWindowTrigger(id: string, size: WindowSize = 'small'): string {
-  return JSON.stringify([{ Type: 'PageSwitch', Value: { PageType: 'adaptive', OnClick: 'open', Id: id, Position: 'right', Size: size } }]);
-}
