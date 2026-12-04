@@ -9,6 +9,8 @@ export interface WorkstationWindowOptions {
   context: WorkstationWindowContext;
   /** Map only: position picked in the placement step ("Add workstation"); not saved yet. */
   position?: WorkstationPosition;
+  /** Title in the header of the right sheet; the shell translates the key and cannot change it after the window is open. */
+  headerTitle: string;
 }
 
 export interface OpenWorkstationWindowOptions {
@@ -24,7 +26,8 @@ export interface OpenWorkstationWindowOptions {
  * window stacks it, so the mode controller closes an open form first (05 F11).
  */
 export function openWorkstationWindow(workstationId?: string, options: OpenWorkstationWindowOptions = {}) {
-  const windowOptions: WorkstationWindowOptions = { workstationId: workstationId ?? '', context: options.context ?? 'settings' };
+  const id = workstationId ?? '';
+  const windowOptions: WorkstationWindowOptions = { workstationId: id, context: options.context ?? 'settings', headerTitle: id === '' ? 'WORKSTATION_NEW' : 'WORKSTATION_TITLE' };
   if (options.position !== undefined && options.position !== null) {
     windowOptions.position = { ...options.position };
   }

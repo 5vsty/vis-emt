@@ -17,8 +17,10 @@
       <div v-else-if="item.Type === 0 && item.Changes?.length" class="history-changes">
         <div v-for="(change, ci) in item.Changes" :key="ci" class="history-change-row">
           <span class="change-field">{{ $translate(fieldLabel(change.FieldName)) }}</span>
-          <span class="change-new">{{ displayValue(change.FieldName, change.NewValue) }}</span>
-          <span class="change-old">{{ displayValue(change.FieldName, change.OldValue) }}</span>
+          <div class="change-values">
+            <span class="change-new">{{ displayValue(change.FieldName, change.NewValue) }}</span>
+            <span class="change-old">{{ displayValue(change.FieldName, change.OldValue) }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -90,17 +92,22 @@ function displayValue(fieldName: string, value: string | null): string {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 
+/* Date and old value share colour and weight. */
 .history-date {
   font-size: 13.3px;
+  font-weight: 400;
   color: var(--text-placeholder);
 }
 
 .history-badge {
   height: 24px;
+  display: inline-flex;
+  align-items: center;
   background: var(--background-inverted);
-  padding: 2px 8px;
+  padding: 0 8px;
   border-radius: 4px;
   font-size: 13.3px;
   color: var(--text-placeholder);
@@ -127,37 +134,41 @@ function displayValue(fieldName: string, value: string | null): string {
   gap: 10px;
 }
 
-/* DeviceManager fixes the row height at 10px; a description or a list of codes needs more, so the row grows here. */
+/* Field name on top, the changed values below it (new value first, the old one struck through). */
 .history-change-row {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
 }
 
+/* Field name black and bold, the new value grey, the old one a lighter grey (struck through). */
 .change-field {
   color: var(--text-body);
-  font-size: 15.2px;
-  min-width: 150px;
+  font-weight: 700;
+  font-size: 13.3px;
   letter-spacing: 0.2px;
 }
 
-.change-field::after {
-  content: ':';
+.change-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
 }
 
 .change-new {
   font-weight: 500;
-  flex: 2;
   font-size: 15.2px;
-  color: var(--text-body);
+  /* The host has no grey between --text-body and --text-placeholder: half of each (#717172 in the light theme). */
+  color: color-mix(in srgb, var(--text-body) 50%, var(--text-placeholder));
   letter-spacing: 0.2px;
   word-break: break-word;
 }
 
 .change-old {
   color: var(--text-placeholder);
+  font-weight: 400;
   text-decoration: line-through;
-  flex: 2;
   font-size: 15.2px;
   letter-spacing: 0.2px;
   word-break: break-word;

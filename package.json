@@ -14,28 +14,33 @@
     "format": "prettier --write src/"
   },
   "dependencies": {
-    "@fsdev/base": "2.1.0",
-    "@fsdev/box": "1.0.0",
-    "@fsdev/button": "1.1.0",
-    "@fsdev/callout": "1.0.0",
-    "@fsdev/checkbox": "1.0.0",
-    "@fsdev/emptystate": "1.0.0",
+    "@fsdev/base": "2.1.1-base-ai-component.1",
+    "@fsdev/box": "1.0.1-box-ai-component.1",
+    "@fsdev/button": "1.0.1-button-ai-component.1",
+    "@fsdev/callout": "1.0.1-callout-ai-component.1",
+    "@fsdev/checkbox": "1.0.1-checkbox-ai-component.1",
+    "@fsdev/emptystate": "1.0.1-emptystate-ai-component.1",
     "@fsdev/eventbus": "3.0.0",
-    "@fsdev/input": "2.0.0",
-    "@fsdev/label": "2.0.0",
-    "@fsdev/overlay": "1.1.0",
+    "@fsdev/input": "2.0.1-input-ai-component.1",
+    "@fsdev/label": "2.0.1-label-ai-component.0",
+    "@fsdev/overlay": "1.1.1-overlay-ai-component.1",
     "@fsdev/pluginapi": "2.1.0",
-    "@fsdev/tag": "1.0.0",
-    "@fsdev/toast": "1.0.0",
-    "@fsdev/table": "7.2.0-implementfeedback",
+    "@fsdev/tag": "1.0.1-tag-ai-component.1",
+    "@fsdev/toast": "1.0.1-toast-ai-component.1",
+    "@fsdev/table": "8.0.1-table-ai-component.1",
     "element-plus": "2.14.8",
     "quasar": "2.16.4",
     "uuid": "^9.0.1",
     "vue-debounce": "^4.0.0",
     "vuex": "4.0.2"
   },
+  "overrides": {
+    "@fsdev/table": {
+      "vue": "^3.5.32"
+    }
+  },
   "peerDependencies": {
-    "vue": "3.2"
+    "vue": "^3.2.0"
   },
   "devDependencies": {
     "@rushstack/eslint-patch": "^1.3.3",

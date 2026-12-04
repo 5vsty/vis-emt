@@ -1,8 +1,8 @@
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { store } from '@fsdev/pluginapi';
-import type { Column } from '@fsdev/table';
+import type { FlexTableColumn, FlexTableRow } from '@fsdev/table';
 import { ADAPTIVE_WINDOW, EMT_PERMISSIONS, SEVERITIES, STATUSES, WEBAPPLICATION_EVENTS } from '@/constants';
-import type { HasAccessFn } from '@/types';
+import type { ErrorSummary, HasAccessFn } from '@/types';
 import { formatDateTime } from '@/utils/format';
 
 /**
@@ -28,20 +28,28 @@ export function errorCellText(value: unknown, keySelector: string, translate: (k
 }
 
 /**
- * The filter of a column of the error tables: every column can be filtered. Dates by a range, everything else by a selection of the values the
- * rows have (the backend answers with them); status and severity show the translated names, the rows carry the wire values.
+ * The columns of the error table (`FlexTable`): every column can be sorted and filtered. Dates by a range, everything else by a selection of the
+ * values the rows have; status and severity show the translated names, the rows carry the wire values.
  */
-export function errorColumnFilter(keySelector: string, translate: (key: string) => string): Column['filter'] {
-  switch (keySelector) {
-    case 'ReportedAt':
-      return { type: 'DateTimePicker', keySelector };
-    case 'Status':
-      return { type: 'Multiselect', keySelector, labelValues: STATUSES.map((value) => ({ value, label: translate('EMT_STATUS_' + value) })) };
-    case 'Severity':
-      return { type: 'Multiselect', keySelector, labelValues: SEVERITIES.map((value) => ({ value, label: translate('EMT_SEVERITY_' + value) })) };
-    default:
-      return { type: 'Multiselect', keySelector };
-  }
+export function errorTableColumns(translate: (key: string) => string): FlexTableColumn[] {
+  return [
+    // the error number is sorted by its numeric part
+    { key: 'ErrorNumber', label: translate('EMT_COL_ERROR_NUMBER'), sortKey: 'Number', sortable: true, filterable: true },
+    // the cell shows the formatted time; sort and the date range filter use the epoch (sort) and the ISO text (filter) of the row
+    { key: 'ReportedAt', label: translate('EMT_COL_REPORTED_AT'), sortable: true, filterable: true, filterType: 'date', filterKey: 'ReportedAtIso' },
+    { key: 'LocationPath', label: translate('EMT_COL_LOCATION'), sortable: true, filterable: true },
+    { key: 'ErrorCode', label: translate('EMT_COL_ERROR_CODE'), sortable: true, filterable: true },
+    { key: 'CodeTitle', label: translate('EMT_COL_CODE_TITLE'), sortable: true, filterable: true },
+    { key: 'Severity', label: translate('EMT_COL_SEVERITY'), sortable: true, filterable: true, options: SEVERITIES.map((value) => ({ value, label: translate('EMT_SEVERITY_' + value) })) },
+    { key: 'Status', label: translate('EMT_COL_STATUS'), sortable: true, filterable: true, options: STATUSES.map((value) => ({ value, label: translate('EMT_STATUS_' + value) })) },
+    { key: 'TicketNumber', label: translate('EMT_COL_TICKET'), sortable: true, filterable: true },
+    { key: 'ReporterName', label: translate('EMT_COL_REPORTER'), sortable: true, filterable: true },
+  ];
+}
+
+/** An error of the backend as a row of the error table: the ISO text of the report time is what the date range filter reads. */
+export function errorTableRow(error: ErrorSummary): FlexTableRow {
+  return { ...error, ReportedAtIso: error.ReportedAt ? new Date(error.ReportedAt).toISOString() : '' };
 }
 
 /**

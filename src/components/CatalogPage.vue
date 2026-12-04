@@ -1,34 +1,15 @@
 <template>
   <div class="emt-page">
-    <Table
-      class="flexlog-table"
-      :columns="columns"
-      :rowHeight="48"
-      :modelId="TABLES.ERROR_CODES"
-      :defaultSorting="defaultSorting"
-      :CSVExport="false"
-      scrollTarget="DynamicWindow"
-      :selectRowCallback="selectRow"
-      :deselectRowCallback="closeEditor"
-      :deselectBeforeSelect="false"
-    >
-      <template #headerButtons>
+    <!-- Loading, empty and failed states are shown by the table itself. -->
+    <FlexTable v-model:sort="sort" :columns="columns" :rows="rows" row-key="ErrorCodeId" header="inline" scroll="overlay" :loading="loading" :error="failed" :row-actions="rowActions" @open="openRow" @row-action="onRowAction" @retry="loadCodes">
+      <template #actions>
         <FlexButton class="add-button" type="Primary" size="M" icon-type="icon-plus" :text="$translate('EMT_NEW_CODE')" :handle-click="newCode" />
       </template>
 
-      <template v-for="slot of slots" :key="slot.keySelector" v-slot:[slot.keySelector]="{ objectId }">
-        <div class="table-column">
-          <span>{{ cellText(slot.keySelector, objectId) }}</span>
-        </div>
+      <template #cell-Active="{ row }">
+        <span>{{ row.Active === 'true' ? translate('EMT_YES') : translate('EMT_NO') }}</span>
       </template>
-
-      <template #Button_Column="{ objectId }">
-        <div class="table-column btn-column">
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('EMT_EDIT_CODE')" :aria-label="$translate('EMT_EDIT_CODE')" :handle-click="editHandler(objectId)" />
-          <FlexButton type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('EMT_DELETE')" :aria-label="$translate('EMT_DELETE')" :handle-click="deleteHandler(objectId)" />
-        </div>
-      </template>
-    </Table>
+    </FlexTable>
 
     <!-- Asks once before an error code is deleted; the cancel button has the focus first. -->
     <FlexModal
@@ -46,59 +27,83 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type ComputedRef } from 'vue';
+import { computed, onActivated, onMounted, ref, watch, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
 import { FlexModal } from '@fsdev/overlay';
-import Table, { type Column, type DefaultSorting } from '@fsdev/table';
+import { FlexTable, type FlexTableColumn, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
-import { ADAPTIVE_WINDOW, TABLES, WEBAPPLICATION_EVENTS } from '@/constants';
+import { ADAPTIVE_WINDOW, MESSAGE_ID, STORE_KEY, WEBAPPLICATION_EVENTS } from '@/constants';
+import type { IFuncResponseGetErrorCodes } from '@/messages/backendToFrontend';
 import { mapGetters } from '@/stores/storeLib';
+import type { ErrorCodeFull } from '@/types';
 import { useTranslate } from '@/utils/format';
+import { sendRequest } from '@/utils/requests';
 import { useConfirmDelete } from '@/composables/useConfirmDelete';
 
 const translate = useTranslate();
 const confirmDelete = useConfirmDelete();
 
-const { getObject } = mapGetters<{
-  getObject: ComputedRef<(objectId: string) => Record<string, unknown>>;
-}>('objectStore');
+const { getCodesVersion } = mapGetters<{
+  getCodesVersion: ComputedRef<number>;
+}>(STORE_KEY);
 
-const slots = [{ keySelector: 'Code' }, { keySelector: 'Title' }, { keySelector: 'Active' }];
+const codes = ref<ErrorCodeFull[]>([]);
+const loading = ref(false);
+const failed = ref(false);
 
-/** A yes/no column is offered as "true"/"false" with the translated Yes / No. */
-const yesNo = () => [
-  { value: 'true', label: translate('EMT_YES') },
-  { value: 'false', label: translate('EMT_NO') },
-];
+/** The answer of an older request is dropped when a newer one was sent meanwhile. */
+let requestSerial = 0;
 
-/** Only what a person needs to find a code: code, title, active. Group, severity and "in use" are not columns, the group and severity are set in the editor window. */
-const columns = computed(
-  () =>
-    [
-      { name: 'EMT_COL_ERROR_CODE', slotName: 'Code', sorting: { keySelector: 'Code' }, filter: { type: 'Multiselect', keySelector: 'Code' } },
-      { name: 'EMT_COL_TITLE', slotName: 'Title', sorting: { keySelector: 'Title' }, filter: { type: 'Multiselect', keySelector: 'Title' } },
-      { name: 'EMT_COL_ACTIVE', slotName: 'Active', sorting: { keySelector: 'Active' }, filter: { type: 'Multiselect', keySelector: 'Active', labelValues: yesNo() } },
-      { name: '', slotName: 'Button_Column', sorting: false },
-    ] as Column[],
-);
-
-const defaultSorting: DefaultSorting = {
-  columnName: 'EMT_COL_ERROR_CODE',
-  direction: 'Ascending',
-};
-
-function cellText(keySelector: string, objectId: string): string {
-  const value = getObject.value(objectId)?.[keySelector];
-  if (value === undefined || value === null || value === '') {
-    return '-';
+/** Loads the whole catalog (funcGetErrorCodes); the table sorts, filters and searches it. */
+async function loadCodes() {
+  const serial = ++requestSerial;
+  loading.value = true;
+  const response = await sendRequest<IFuncResponseGetErrorCodes>({ ID: MESSAGE_ID.EMT, funcGetErrorCodes: '', RequestId: '' });
+  if (serial !== requestSerial) {
+    return;
   }
-  if (keySelector === 'Active') {
-    return value === true || value === 'true' ? translate('EMT_YES') : translate('EMT_NO');
+  loading.value = false;
+  failed.value = response.Successful !== true;
+  if (!failed.value) {
+    codes.value = response.ErrorCodes ?? [];
   }
-  return String(value);
 }
 
-/** Opens the editor window; no id creates a new code. The row's object id is the error code id (ManualDictTable key). */
+/** Only what a person needs to find a code: code, title, active. Group, severity and "in use" are not columns, the group and severity are set in the editor window. */
+const rows = computed<FlexTableRow[]>(() =>
+  codes.value.map((code) => ({
+    ErrorCodeId: code.ErrorCodeId,
+    Code: code.Code,
+    Title: code.Title,
+    // a yes/no column is filtered as "true"/"false" with the translated Yes / No
+    Active: String(code.Active),
+  })),
+);
+
+const columns = computed<FlexTableColumn[]>(() => [
+  { key: 'Code', label: translate('EMT_COL_ERROR_CODE'), sortable: true, filterable: true },
+  { key: 'Title', label: translate('EMT_COL_TITLE'), sortable: true, filterable: true },
+  {
+    key: 'Active',
+    label: translate('EMT_COL_ACTIVE'),
+    sortable: true,
+    filterable: true,
+    options: [
+      { value: 'true', label: translate('EMT_YES') },
+      { value: 'false', label: translate('EMT_NO') },
+    ],
+  },
+]);
+
+const sort = ref<FlexTableSort | null>({ key: 'Code', dir: 'asc' });
+
+/** Every code offers edit and delete; the backend refuses codes in use and "Other", and that refusal is shown as an overlay. */
+const rowActions: FlexTableRowAction[] = [
+  { id: 'edit', label: translate('EMT_EDIT_CODE'), icon: 'icon-pencil' },
+  { id: 'delete', label: translate('EMT_DELETE'), icon: 'icon-trash' },
+];
+
+/** Opens the editor window; no id creates a new code. The row key is the error code id. */
 function openEditor(errorCodeId?: string) {
   getEventBus().emit(WEBAPPLICATION_EVENTS.EVENT_ADAPTIVE_WINDOW, {
     PageType: 'adaptive',
@@ -114,62 +119,38 @@ function newCode() {
   openEditor();
 }
 
-/** @fsdev/table calls this with (objectId, modelId), not with a SelectionEvent. */
-function selectRow(objectId: string) {
-  if (objectId) {
-    openEditor(objectId);
+function openRow(row: FlexTableRow) {
+  openEditor(String(row.ErrorCodeId));
+}
+
+function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
+  if (id === 'edit') {
+    openEditor(String(row.ErrorCodeId));
+  } else if (id === 'delete') {
+    // A deleted code may still be open in the editor window, so that is closed too.
+    confirmDelete.askDeleteErrorCode(String(row.ErrorCodeId), () => {
+      closeEditor();
+      void loadCodes();
+    });
   }
-}
-
-/** FlexButton takes a handler, not a listener, so the click is stopped here — otherwise the row's selectRowCallback fires too. */
-function editHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    openEditor(objectId);
-  };
-}
-
-/**
- * Every code offers delete; the backend refuses codes in use and "Other", and that refusal is shown
- * as an overlay. A deleted code may still be open in the editor window, so that is closed too.
- */
-function deleteHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    confirmDelete.askDeleteErrorCode(objectId, closeEditor);
-  };
 }
 
 function closeEditor() {
   getEventBus().emit(WEBAPPLICATION_EVENTS.EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS, { Position: 'right' });
 }
+
+onMounted(loadCodes);
+onActivated(loadCodes);
+// funcErrorCodesChanged: a code was saved or deleted (here or by somebody else)
+watch(getCodesVersion, loadCodes);
 </script>
 
 <style scoped>
 .emt-page {
   padding: 1rem;
 }
-.flexlog-table :deep(.table-header .header-row) {
-  gap: 8px;
-}
 .add-button {
   flex-shrink: 0;
   white-space: nowrap;
-}
-.table-column {
-  align-content: center;
-  height: 100%;
-  overflow: hidden;
-  display: inline-block;
-  text-overflow: ellipsis;
-  width: 100%;
-}
-.btn-column {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 8px;
 }
 </style>

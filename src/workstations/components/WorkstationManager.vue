@@ -1,89 +1,87 @@
 <template>
   <div class="ws-page">
-    <h5 class="title pb-05">{{ $translate('WORKSTATION_MENU') }}</h5>
-
     <!-- Opened without Read-Workstations (e.g. direct link): no table, no data (EX-05). -->
-    <p v-if="!canRead" class="ws-notice" role="alert">{{ $translate('WORKSTATION_NO_PERMISSION') }}</p>
+    <FlexEmptyState v-if="!canRead" variant="empty" icon="icon-warning" :title="translate('WORKSTATION_NO_PERMISSION')" message="" />
 
-    <template v-else>
-      <p v-if="snapshotState === 'unavailable'" class="ws-notice ws-notice-warning" role="status">{{ $translate('WORKSTATION_UNAVAILABLE') }}</p>
+    <!-- Loading, empty and failed states are shown by the table itself. -->
+    <FlexTable
+      v-else
+      v-model:sort="sort"
+      :columns="columns"
+      :rows="rows"
+      row-key="Id"
+      header="inline"
+      scroll="overlay"
+      search
+      :loading="snapshotState === 'loading'"
+      :error="snapshotState === 'unavailable' ? translate('WORKSTATION_UNAVAILABLE') : null"
+      :empty-text="emptyText"
+      :row-actions="rowActions"
+      @open="openRow"
+      @row-action="onRowAction"
+      @retry="loadWorkstationSnapshot"
+    >
+      <template #actions>
+        <FlexButton v-if="canCreate" type="Primary" size="M" icon-type="icon-plus" :text="$translate('WORKSTATION_NEW')" :handle-click="newWorkstation" />
+      </template>
 
-      <p v-if="isEmpty" class="ws-notice" role="status">
-        {{ $translate('WORKSTATION_EMPTY') }}
-        <span v-if="canCreate">{{ $translate('WORKSTATION_EMPTY_CREATE_HINT') }}</span>
-      </p>
-
-      <Table
-        class="flexlog-table"
-        :columns="columns"
-        :rowHeight="48"
-        :modelId="WORKSTATION_TABLE_MODEL_ID"
-        :defaultSorting="defaultSorting"
-        :CSVExport="false"
-        scrollTarget="DynamicWindow"
-        :selectRowCallback="selectRow"
-        :deselectRowCallback="closeWorkstationWindows"
-        :deselectBeforeSelect="false"
-      >
-        <template #headerButtons>
-          <FlexButton v-if="canCreate" class="add-button" type="Primary" size="M" icon-type="icon-plus" :text="$translate('WORKSTATION_NEW')" :handle-click="newWorkstation" />
+      <!-- A position that does not fit the current build: a warning tag "unknown" (BR-12); the reason is its title and is read out. -->
+      <template #cell-HallFloor="{ row }">
+        <template v-if="row.invalid">
+          <FlexTag tone="warning" icon="icon-warning" :text="$translate('WORKSTATION_LOCATION_UNKNOWN')" :title="$translate('WORKSTATION_POSITION_INVALID_IN_BUILD')" />
+          <span class="ws-sr-only">({{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }})</span>
         </template>
+        <span v-else>{{ row.HallFloor || '-' }}</span>
+      </template>
 
-        <template v-for="slot of textSlots" :key="slot" v-slot:[slot]="{ objectId }">
-          <div class="table-column">
-            <span>{{ cellText(slot, objectId) }}</span>
-          </div>
-        </template>
+      <template #cell-Active="{ row }">
+        <span>{{ row.Active === 'true' ? translate('WORKSTATION_YES') : translate('WORKSTATION_NO') }}</span>
+      </template>
+    </FlexTable>
 
-        <template #HallFloor="{ objectId }">
-          <div class="table-column">
-            <span v-if="locationOf(objectId).invalid" class="ws-invalid" :title="$translate('WORKSTATION_POSITION_INVALID_IN_BUILD')">
-              <span class="icon icon-warning" aria-hidden="true"></span>
-              {{ $translate('WORKSTATION_LOCATION_UNKNOWN') }}
-              <span class="ws-sr-only">({{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }})</span>
-            </span>
-            <span v-else>{{ locationOf(objectId).text }}</span>
-          </div>
-        </template>
-
-        <template #Button_Column="{ objectId }">
-          <div class="table-column btn-column">
-            <FlexButton v-if="canEdit" type="Secondary" size="M" :label="false" icon-type="icon-pencil" :title="$translate('WORKSTATION_EDIT')" :aria-label="$translate('WORKSTATION_EDIT')" :handle-click="editHandler(objectId)" />
-            <FlexButton v-if="canDelete" type="Secondary" size="M" :label="false" icon-type="icon-trash" :title="$translate('WORKSTATION_DELETE')" :aria-label="$translate('WORKSTATION_DELETE')" :handle-click="deleteHandler(objectId)" />
-          </div>
-        </template>
-      </Table>
-    </template>
+    <!-- Asks once before a workstation is deleted; the cancel button has the focus first. -->
+    <FlexModal
+      as-confirm
+      confirm-variant="error"
+      :open="confirmDelete.open.value"
+      :title="translate('WORKSTATION_DELETE_TITLE')"
+      :message="confirmDelete.message.value"
+      :confirm-label="translate('WORKSTATION_DELETE')"
+      :cancel-label="translate('WORKSTATION_CANCEL')"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
-import Table, { type Column, type DefaultSorting } from '@fsdev/table';
+import { FlexEmptyState } from '@fsdev/emptystate';
+import { FlexModal } from '@fsdev/overlay';
+import { FlexTable, type FlexTableColumn, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
+import { FlexTag } from '@fsdev/tag';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
-import { WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY, WORKSTATION_TABLE_MODEL_ID } from '../constants';
+import { WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
 import { closeWorkstationWindows, openWorkstationWindow, requestHallCatalog } from '../hostEvents';
-import { getPositionValidity, positionFromRow } from '../position';
-import { confirmDeleteWorkstation } from '../confirmDeleteWorkstation';
+import { formatLocation, getPositionValidity } from '../position';
+import { loadWorkstationSnapshot } from '../session';
+import { useConfirmDeleteWorkstation } from '../useConfirmDeleteWorkstation';
 import { useWorkstationPermission } from '../useWorkstationPermission';
 import { openWorkstationModeOnMap } from '../viewMode/workstationModeController';
 import type { SnapshotState } from '../store';
 import type { HallCatalog, WorkstationSummary } from '../types';
 
-/** Settings > Data Management > Workstations (FR-01): backend-driven table 07 §4, no CSV (BR-24). */
+/** Settings > Data Management > Workstations (FR-01): `FlexTable` over the snapshot of the workstation store, no CSV (BR-24). */
 
 const translate = useTranslate();
+const confirmDelete = useConfirmDeleteWorkstation();
 
 const canRead = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.READ);
 const canCreate = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE);
 const canEdit = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.EDIT);
 const canDelete = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.DELETE);
-
-const { getObject } = mapGetters<{
-  getObject: ComputedRef<(objectId: string) => Record<string, unknown> | undefined>;
-}>('objectStore');
 
 const { getWorkstations, getSnapshotState, getCatalog } = mapGetters<{
   getWorkstations: ComputedRef<WorkstationSummary[]>;
@@ -93,66 +91,49 @@ const { getWorkstations, getSnapshotState, getCatalog } = mapGetters<{
 
 const snapshotState = computed(() => getSnapshotState.value);
 
-/** EX-20: no workstation at all (the snapshot is the full list of the site). */
-const isEmpty = computed(() => snapshotState.value === 'loaded' && getWorkstations.value.length === 0);
+/** EX-20: no workstation at all (the snapshot is the full list of the site); says how to add the first one when the user may. */
+const emptyText = computed(() => (canCreate.value ? `${translate('WORKSTATION_EMPTY')} ${translate('WORKSTATION_EMPTY_CREATE_HINT')}` : translate('WORKSTATION_EMPTY')));
 
-const textSlots = ['Code', 'Name', 'Active'];
+/** Active is the string "true"/"false" so that the filter list (values as text) and the cell agree. */
+const rows = computed<FlexTableRow[]>(() =>
+  getWorkstations.value.map((ws) => ({
+    Id: ws.Id,
+    Code: ws.Code,
+    HallFloor: formatLocation(ws.HallLabel, ws.FloorLabel),
+    Active: String(ws.Active),
+    // BR-12: a placed workstation whose position does not fit the current build
+    invalid: ws.Position !== null && getPositionValidity(ws.Position, getCatalog.value) === 'invalid',
+  })),
+);
 
-function yesNoLabels(trueKey: string, falseKey: string) {
-  return [
-    { value: 'True', label: translate(trueKey) },
-    { value: 'False', label: translate(falseKey) },
-  ];
-}
+const columns = computed<FlexTableColumn[]>(() => [
+  { key: 'Code', label: translate('WORKSTATION_COL_CODE'), sortable: true },
+  // Sorted and filtered by the "Hall / floor" text: a list filter of FlexTable matches the value of the column itself.
+  { key: 'HallFloor', label: translate('WORKSTATION_COL_HALL_FLOOR'), sortable: true, filterable: true },
+  {
+    key: 'Active',
+    label: translate('WORKSTATION_COL_ACTIVE'),
+    sortable: true,
+    filterable: true,
+    options: [
+      { value: 'true', label: translate('WORKSTATION_YES') },
+      { value: 'false', label: translate('WORKSTATION_NO') },
+    ],
+  },
+]);
 
-/** Filter values come from the backend (ManualDictTable defined filters); the labels translate them. */
-function buildColumns(): Column[] {
-  return [
-    { name: 'WORKSTATION_COL_CODE', slotName: 'Code', sorting: { keySelector: 'Code' } },
-    { name: 'WORKSTATION_COL_NAME', slotName: 'Name', sorting: { keySelector: 'Name' } },
-    // Sorted by the "Hall / floor" text, filtered by hall (AC-02 step 5).
-    { name: 'WORKSTATION_COL_HALL_FLOOR', slotName: 'HallFloor', sorting: { keySelector: 'HallFloor' }, filter: { type: 'Multiselect', keySelector: 'Hall' } },
-    { name: 'WORKSTATION_COL_ACTIVE', slotName: 'Active', sorting: { keySelector: 'Active' }, filter: { type: 'Multiselect', keySelector: 'Active', labelValues: yesNoLabels('WORKSTATION_YES', 'WORKSTATION_NO') } },
-    { name: '', slotName: 'Button_Column', sorting: false },
-  ] as Column[];
-}
+const sort = ref<FlexTableSort | null>({ key: 'Code', dir: 'asc' });
 
-const columns = ref<Column[]>(buildColumns());
-
-const defaultSorting: DefaultSorting = {
-  columnName: 'WORKSTATION_COL_CODE',
-  direction: 'Ascending',
-};
-
-function row(objectId: string): Record<string, unknown> | undefined {
-  return getObject.value(objectId);
-}
-
-/** Active arrives as the string "True"/"False" (07 §4: the AMF multiselect filter only matches string cells). */
-function isTrueCell(value: unknown): boolean {
-  return value === true || value === 'True';
-}
-
-function cellText(keySelector: string, objectId: string): string {
-  const value = row(objectId)?.[keySelector];
-  if (keySelector === 'Active') {
-    return isTrueCell(value) ? translate('WORKSTATION_YES') : translate('WORKSTATION_NO');
+/** Edit and delete depend on the permissions of the user. */
+function rowActions(): FlexTableRowAction[] {
+  const actions: FlexTableRowAction[] = [];
+  if (canEdit.value) {
+    actions.push({ id: 'edit', label: translate('WORKSTATION_EDIT'), icon: 'icon-pencil' });
   }
-  if (value === undefined || value === null || value === '') {
-    return '-';
+  if (canDelete.value) {
+    actions.push({ id: 'delete', label: translate('WORKSTATION_DELETE'), icon: 'icon-trash' });
   }
-  return String(value);
-}
-
-/** Backend label "Hall / floor"; "unknown" + warning when the position does not fit the current build (BR-12). */
-function locationOf(objectId: string): { text: string; invalid: boolean } {
-  const value = row(objectId);
-  const text = typeof value?.HallFloor === 'string' ? value.HallFloor : '';
-  const position = positionFromRow(value);
-  if (position === null) {
-    return { text, invalid: false };
-  }
-  return { text, invalid: getPositionValidity(position, getCatalog.value) === 'invalid' };
+  return actions;
 }
 
 /** "Create": the position is picked on the map, so go to Visualization, Workstation mode, "Add workstation" started. */
@@ -160,27 +141,18 @@ function newWorkstation() {
   openWorkstationModeOnMap({ startAdd: true });
 }
 
-/** @fsdev/table calls this with (objectId, modelId). Read-only users get the window read-only (FR-03). */
-function selectRow(objectId: string) {
-  if (objectId) {
-    openWorkstationWindow(objectId, { context: 'settings' });
+/** Row click. Read-only users get the window read-only (FR-03). */
+function openRow(row: FlexTableRow) {
+  openWorkstationWindow(String(row.Id), { context: 'settings' });
+}
+
+function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
+  if (id === 'edit') {
+    openWorkstationWindow(String(row.Id), { context: 'settings' });
+  } else if (id === 'delete') {
+    // The deleted workstation may still be open in the window, so that is closed too.
+    confirmDelete.ask(String(row.Id), String(row.Code ?? ''), closeWorkstationWindows);
   }
-}
-
-/** FlexButton takes a handler, not a listener, so the click is stopped here — otherwise the row's selectRowCallback fires too. */
-function editHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    openWorkstationWindow(objectId, { context: 'settings' });
-  };
-}
-
-/** The deleted workstation may still be open in the window, so that is closed too. */
-function deleteHandler(objectId: string) {
-  return (event: MouseEvent) => {
-    event.stopPropagation();
-    confirmDeleteWorkstation(objectId, String(row(objectId)?.Code ?? ''), closeWorkstationWindows);
-  };
 }
 
 /*
@@ -193,42 +165,9 @@ onActivated(requestHallCatalog);
 </script>
 
 <style scoped>
+/* No padding: the table runs edge to edge in the page. */
 .ws-page {
-  padding: 1rem;
-}
-.flexlog-table :deep(.table-header .header-row) {
-  gap: 8px;
-}
-.add-button {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.ws-notice {
-  margin: 0 0 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid rgba(128, 128, 128, 0.3);
-}
-.ws-notice-warning {
-  border-color: #fcaf17;
-}
-.table-column {
-  align-content: center;
-  height: 100%;
-  overflow: hidden;
-  display: inline-block;
-  text-overflow: ellipsis;
-  width: 100%;
-}
-.btn-column {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-  align-items: center;
-  justify-content: flex-end;
-  padding-right: 8px;
-}
-.ws-invalid {
-  color: var(--color-error, #c62828);
+  padding: 0;
 }
 .ws-sr-only {
   position: absolute;

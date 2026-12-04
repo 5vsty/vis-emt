@@ -49,16 +49,10 @@
         <!-- Workstations that use this code (read from the workstation data); picking more adds the code to them when this form is saved. -->
         <FlexBox v-if="workstationSectionVisible" :label="$translate('WORKSTATION_CODE_SECTION')" class="emt-workstations">
           <div class="emt-field">
-            <FlexInput
-              control-type="select"
-              :multiple="true"
+            <EmtMultiSelect
               :model-value="selectedWorkstations"
               :options="workstationChoices"
               :label="$translate('WORKSTATION_CODE_SELECT')"
-              :is-filterable="true"
-              :is-collapse-tags="true"
-              :is-collapse-tags-tooltip="true"
-              :max-collapse-tags="4"
               :disabled="busy || !canEditWorkstations || !form.Active"
               @update:model-value="setWorkstations($event)"
             />
@@ -99,6 +93,7 @@ import { FlexCheckbox } from '@fsdev/checkbox';
 import { FlexModal } from '@fsdev/overlay';
 import { v4 as uuidv4 } from 'uuid';
 import EmtField from './EmtField.vue';
+import EmtMultiSelect from './EmtMultiSelect.vue';
 import { FlexBox } from '@fsdev/box';
 import { FlexCallout } from '@fsdev/callout';
 import { useErrorCodeWorkstations, type WorkstationSaveFailure } from '@/workstations/useErrorCodeWorkstations';

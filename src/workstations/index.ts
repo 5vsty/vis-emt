@@ -44,7 +44,9 @@ export function registerWorkstations(config: WorkstationModuleConfig | undefined
       },
       componentId: WORKSTATION_COMPONENT.WINDOW,
       id: WORKSTATION_ADAPTIVE_WINDOW,
-    });
+      // Fallback title in the header of the right sheet (as the EMT windows); the opener sets new / existing as Options.headerTitle.
+      header: { title: 'WORKSTATION_TITLE' },
+    } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
 
     // Settings > Data Management > Workstations, next to Device Types (same parent id as VIS/device-manager).
     ConfigStore.addMenuEntry({

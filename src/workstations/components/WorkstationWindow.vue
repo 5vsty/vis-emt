@@ -1,193 +1,217 @@
 <template>
+  <!-- The title (new workstation / workstation) is in the header of the right sheet: headerTitle of the opener (hostEvents.openWorkstationWindow). -->
   <section class="ws-window" :aria-label="title">
-    <div class="col-100 form-horizontal">
-      <h5 class="title window-title pb-05">{{ title }}</h5>
-    </div>
+    <FlexEmptyState v-if="!canRead" variant="empty" icon="icon-warning" :title="translate('WORKSTATION_NO_PERMISSION')" message="" />
+    <FlexEmptyState v-else-if="loadState === 'loading'" variant="loading" :title="translate('WORKSTATION_LOADING')" />
+    <FlexEmptyState v-else-if="loadState === 'error'" variant="error" :title="translate(loadErrorKey)" message="" :retry-label="translate('WORKSTATION_RETRY')" @retry="reload" />
+    <FlexEmptyState v-else-if="loadState !== 'loaded'" variant="empty" icon="icon-warning" :title="translate(loadErrorKey)" message="" />
 
-    <!-- Only AMF components for controls and notices (05 § Form AMF, RV-14); the description is a native textarea (OQ-F1 = a). -->
-    <div class="ws-body">
-      <FlexCallout v-if="!canRead" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_NO_PERMISSION') }}</FlexCallout>
-      <FlexCallout v-else-if="loadState === 'loading'" tone="info" icon="icon-info">{{ $translate('WORKSTATION_LOADING') }}</FlexCallout>
-      <FlexCallout v-else-if="loadState !== 'loaded'" tone="error" icon="icon-warning">
-        {{ $translate(loadErrorKey) }}
-        <template v-if="loadState === 'error'" #end>
-          <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RETRY')" :handle-click="reload" />
-        </template>
-      </FlexCallout>
+    <!-- As in the error code window: the form fills the panel, the sections scroll, the buttons stay at the bottom. -->
+    <form v-else class="ws-form" novalidate @submit.prevent="save">
+      <div class="ws-scroll">
+        <div v-if="hasNotices" class="ws-notices">
+          <!-- Removed by someone else while open (EX-11, EX-42, AC-95): nothing can be saved any more. -->
+          <FlexCallout v-if="removed" tone="error" icon="icon-warning">{{ $translate('WORKSTATION_NOT_AVAILABLE') }}</FlexCallout>
 
-      <template v-else>
-        <!-- Removed by someone else while open (EX-11, EX-42, AC-95): nothing can be saved any more. -->
-        <FlexCallout v-if="removed" tone="error" icon="icon-warning">{{ $translate('WORKSTATION_NOT_AVAILABLE') }}</FlexCallout>
-
-        <FlexCallout v-if="conflictByName !== null" tone="error" icon="icon-warning">
-          {{ conflictText }}
-          <template #end>
-            <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RELOAD')" :handle-click="reload" />
-          </template>
-        </FlexCallout>
-
-        <FlexCallout v-if="saveErrorKey !== ''" tone="error" icon="icon-warning">{{ $translate(saveErrorKey) }}</FlexCallout>
-
-        <FlexCallout v-for="error in generalErrors" :key="error.Field + error.MessageKey" tone="error" icon="icon-warning">{{ $translate(error.MessageKey) }}</FlexCallout>
-
-        <form class="ws-form" novalidate @submit.prevent="save">
-          <!-- General: code, drawing position, description and, last, active (everything but error codes, user and audit). -->
-          <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
-            <div class="ws-fields">
-              <!-- Code: never typed (disabled, as in the error code window) and hidden while creating; a new workstation gets the next number of the IdManager series WS when it is saved. -->
-              <FlexInput v-if="!isNew" control-type="input" type="text" :model-value="form.Code" :placeholder="$translate('WORKSTATION_CODE')" :readonly="true" :disabled="true" :invalid="fieldError('Code') !== ''" :error-text="fieldError('Code')" />
-
-              <!-- Name: free text, optional. -->
-              <FlexInput
-                v-if="editable"
-                control-type="input"
-                type="text"
-                :model-value="form.Name"
-                :placeholder="$translate('WORKSTATION_NAME')"
-                :disabled="busy"
-                :invalid="fieldError('Name') !== ''"
-                :error-text="fieldError('Name')"
-                @update:model-value="setText('Name', $event)"
-              />
-              <FlexInput v-else control-type="input" type="text" :model-value="form.Name || '-'" :placeholder="$translate('WORKSTATION_NAME')" :readonly="true" />
-
-              <!--
-                Drawing position, always read-only (FR-04, AC-66). Settings: hint to the Workstation mode (FR-03).
-                Map (mode): "Change position", then a click on the map moves the point (ADR-015); a new workstation needs no button. No picker (RV-15).
-              -->
-              <FlexInput
-                control-type="input"
-                type="text"
-                :model-value="locationValue"
-                :placeholder="$translate('WORKSTATION_LOCATION')"
-                :readonly="true"
-                :disabled="true"
-                :invalid="positionInvalid || fieldError('Position') !== ''"
-                :error-text="fieldError('Position')"
-              />
-
-              <FlexCallout v-if="positionInvalid" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }}</FlexCallout>
-              <FlexCallout v-if="positionUnsaved" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_UNSAVED') }}</FlexCallout>
-              <template v-if="canChangePosition">
-                <FlexCallout v-if="isPickingPosition" tone="info" icon="icon-info">{{ $translate('WORKSTATION_MOVE_POSITION_HINT') }}</FlexCallout>
-                <div class="ws-actions">
-                  <FlexButton type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_MOVE_POSITION')" :state="busy || isPickingPosition ? 'Disabled' : 'Default'" :handle-click="startChangePosition" />
-                </div>
-              </template>
-              <template v-if="isSettings && editable">
-                <FlexCallout v-if="noDrawing" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_NO_DRAWING') }}</FlexCallout>
-                <div v-else class="ws-actions">
-                  <FlexButton type="Primary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
-                </div>
-              </template>
-
-              <!-- Description (FR-08). @fsdev/input has no multi-line control: native textarea styled like FlexInput until AMF has one (OQ-F1 = a). -->
-              <div class="ws-textarea" :class="{ 'ws-textarea--invalid': fieldError('Description') !== '', 'ws-textarea--readonly': !editable }">
-                <label :for="ids.description" class="ws-textarea__label">{{ $translate('WORKSTATION_DESCRIPTION') }}</label>
-                <textarea
-                  :id="ids.description"
-                  class="ws-textarea__control"
-                  :value="form.Description"
-                  rows="3"
-                  :readonly="!editable"
-                  :placeholder="editable ? '' : '-'"
-                  :disabled="editable && busy"
-                  :aria-invalid="fieldError('Description') !== ''"
-                  :aria-describedby="fieldError('Description') !== '' ? ids.description + '-error' : undefined"
-                  @input="setText('Description', ($event.target as HTMLTextAreaElement).value)"
-                ></textarea>
-                <span v-if="fieldError('Description') !== ''" :id="ids.description + '-error'" class="ws-textarea__error">{{ fieldError('Description') }}</span>
-              </div>
-
-              <!-- Active, last field of the section. -->
-              <FlexCheckbox v-if="editable" :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
-              <FlexInput v-else control-type="input" type="text" :model-value="form.Active ? $translate('WORKSTATION_ACTIVE') : $translate('WORKSTATION_INACTIVE')" :placeholder="$translate('WORKSTATION_COL_ACTIVE')" :readonly="true" />
-            </div>
-          </FlexBox>
-
-          <FlexCallout v-if="optionsState === 'error'" tone="warning" icon="icon-warning">
-            {{ $translate('WORKSTATION_OPTIONS_UNAVAILABLE') }}
+          <FlexCallout v-if="conflictByName !== null" tone="error" icon="icon-warning">
+            {{ conflictText }}
             <template #end>
-              <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RETRY')" :handle-click="reloadOptions" />
+              <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RELOAD')" :handle-click="reload" />
             </template>
           </FlexCallout>
 
-          <!-- Error data: the error codes of the EMT catalog used at this workstation. -->
-          <FlexBox :label="$translate('WORKSTATION_SECTION_ERROR_DATA')">
-            <div class="ws-fields">
-              <FlexInput
-                v-if="editable"
-                control-type="select"
-                :multiple="true"
+          <FlexCallout v-if="saveErrorKey !== ''" tone="error" icon="icon-warning">{{ $translate(saveErrorKey) }}</FlexCallout>
+
+          <FlexCallout v-for="error in generalErrors" :key="error.Field + error.MessageKey" tone="error" icon="icon-warning">{{ $translate(error.MessageKey) }}</FlexCallout>
+        </div>
+
+        <!-- General: code, drawing position, description and, last, active (everything but error codes, user and audit). -->
+        <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
+          <!-- Edit / create: the form fields. -->
+          <div v-if="editable" class="ws-fields">
+            <!-- Code: never typed and hidden while creating; a new workstation gets the next number of the IdManager series WS when it is saved. -->
+            <EmtField v-if="!isNew" :id="ids.code" :label="$translate('WORKSTATION_CODE')" :error="fieldError('Code')">
+              <template #default="{ describedBy }">
+                <FlexInput :id="ids.code" :model-value="form.Code" :readonly="true" :invalid="fieldError('Code') !== ''" :aria-describedby="describedBy" />
+              </template>
+            </EmtField>
+
+            <!-- Name: free text, optional. The clear button of the field is off: its name is a text of the control that exists in English only. -->
+            <EmtField :id="ids.name" :label="$translate('WORKSTATION_NAME')" :error="fieldError('Name')">
+              <template #default="{ describedBy }">
+                <FlexInput :id="ids.name" :model-value="form.Name" :disabled="busy" :clearable="false" :invalid="fieldError('Name') !== ''" :aria-describedby="describedBy" @update:model-value="setText('Name', $event)" />
+              </template>
+            </EmtField>
+
+            <!--
+              Drawing position, always read-only (FR-04, AC-66). Settings: "Open in Visualization" (FR-03).
+              Map (mode): "Change position", then a click on the map moves the point (ADR-015); a new workstation needs no button. No picker (RV-15).
+            -->
+            <EmtField :id="ids.location" :label="$translate('WORKSTATION_LOCATION')" :error="fieldError('Position')">
+              <template #default="{ describedBy }">
+                <FlexInput :id="ids.location" :model-value="locationValue" :readonly="true" :invalid="positionInvalid || fieldError('Position') !== ''" :aria-describedby="describedBy" />
+              </template>
+            </EmtField>
+
+            <FlexCallout v-if="positionInvalid" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }}</FlexCallout>
+            <FlexCallout v-if="positionUnsaved" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_UNSAVED') }}</FlexCallout>
+            <template v-if="canChangePosition">
+              <FlexCallout v-if="isPickingPosition" tone="info" icon="icon-info">{{ $translate('WORKSTATION_MOVE_POSITION_HINT') }}</FlexCallout>
+              <div class="ws-inline-actions">
+                <FlexButton type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_MOVE_POSITION')" :state="busy || isPickingPosition ? 'Disabled' : 'Default'" :handle-click="startChangePosition" />
+              </div>
+            </template>
+            <template v-if="isSettings">
+              <FlexCallout v-if="noDrawing" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_NO_DRAWING') }}</FlexCallout>
+              <div v-else class="ws-inline-actions">
+                <FlexButton type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
+              </div>
+            </template>
+
+            <!-- Description (FR-08). -->
+            <EmtField :id="ids.description" :label="$translate('WORKSTATION_DESCRIPTION')" :error="fieldError('Description')">
+              <template #default="{ describedBy }">
+                <FlexInput
+                  :id="ids.description"
+                  type="textarea"
+                  :rows="3"
+                  :model-value="form.Description"
+                  :disabled="busy"
+                  :invalid="fieldError('Description') !== ''"
+                  :aria-describedby="describedBy"
+                  @update:model-value="setText('Description', $event)"
+                />
+              </template>
+            </EmtField>
+
+            <!-- Active, last field of the section. -->
+            <FlexCheckbox :id="ids.active" :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
+          </div>
+
+          <!-- Read-only (no Edit permission, or removed): the facts as rows, like the error detail window. -->
+          <div v-else class="ws-rows">
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_CODE')" :value="form.Code" />
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_NAME')" :value="form.Name" />
+            <FlexDetailPropertyRow v-if="!positionInvalid" :label="$translate('WORKSTATION_LOCATION')" :value="locationValue" />
+            <FlexDetailPropertyRow v-else :label="$translate('WORKSTATION_LOCATION')">
+              <template #value><FlexTag tone="warning" icon="icon-warning" :text="$translate('WORKSTATION_LOCATION_UNKNOWN')" :title="$translate('WORKSTATION_POSITION_INVALID_IN_BUILD')" /></template>
+            </FlexDetailPropertyRow>
+            <!-- Without a text the slot is left out, so that the row shows a dash. -->
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_DESCRIPTION')">
+              <template v-if="form.Description !== ''" #value
+                ><span class="ws-pre">{{ form.Description }}</span></template
+              >
+            </FlexDetailPropertyRow>
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_COL_ACTIVE')">
+              <template #value><FlexTag :tone="form.Active ? 'success' : 'neutral'" :text="$translate(form.Active ? 'WORKSTATION_ACTIVE' : 'WORKSTATION_INACTIVE')" /></template>
+            </FlexDetailPropertyRow>
+          </div>
+        </FlexBox>
+
+        <FlexCallout v-if="optionsState === 'error'" tone="warning" icon="icon-warning">
+          {{ $translate('WORKSTATION_OPTIONS_UNAVAILABLE') }}
+          <template #end>
+            <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RETRY')" :handle-click="reloadOptions" />
+          </template>
+        </FlexCallout>
+
+        <!-- Error data: the error codes of the EMT catalog used at this workstation (same picker as the workstations of the error code window). -->
+        <FlexBox :label="$translate('WORKSTATION_SECTION_ERROR_DATA')">
+          <EmtField v-if="editable" :id="ids.errorCodes" :label="$translate('WORKSTATION_ERROR_CODES')" :error="fieldError('ErrorCodeIds')">
+            <template #default="{ describedBy }">
+              <EmtMultiSelect
+                :id="ids.errorCodes"
                 :model-value="form.ErrorCodeIds"
                 :options="errorCodeOptions"
                 :label="$translate('WORKSTATION_ERROR_CODES')"
-                :is-filterable="true"
-                :is-collapse-tags="true"
-                :is-collapse-tags-tooltip="true"
-                :max-collapse-tags="4"
                 :disabled="busy || optionsState !== 'loaded'"
                 :invalid="fieldError('ErrorCodeIds') !== ''"
-                :error-text="fieldError('ErrorCodeIds')"
+                :aria-describedby="describedBy"
                 @update:model-value="setErrorCodes($event)"
               />
-              <FlexInput v-else control-type="input" type="text" :model-value="errorCodesText" :placeholder="$translate('WORKSTATION_ERROR_CODES')" :readonly="true" />
-            </div>
-          </FlexBox>
+            </template>
+          </EmtField>
+          <div v-else class="ws-rows">
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')" :value="errorCodesText" />
+          </div>
+        </FlexBox>
 
-          <!-- User: who is working at this workstation right now. -->
-          <FlexBox :label="$translate('WORKSTATION_SECTION_USER')">
-            <div class="ws-fields">
+        <!-- User: who is working at this workstation right now. "No user" is the first choice, so one of them is always chosen. -->
+        <FlexBox :label="$translate('WORKSTATION_SECTION_USER')">
+          <EmtField v-if="editable" :id="ids.user" :label="$translate('WORKSTATION_CURRENT_USER')" :error="fieldError('CurrentUserId')">
+            <template #default="{ describedBy }">
               <FlexInput
-                v-if="editable"
-                control-type="select"
+                :id="ids.user"
+                type="select"
                 :model-value="form.CurrentUserId"
                 :options="userOptions"
+                :sort-options="false"
+                :searchable="true"
                 :label="$translate('WORKSTATION_CURRENT_USER')"
-                :is-filterable="true"
                 :disabled="busy || optionsState !== 'loaded'"
                 :invalid="fieldError('CurrentUserId') !== ''"
-                :error-text="fieldError('CurrentUserId')"
+                :aria-describedby="describedBy"
                 @update:model-value="setCurrentUser($event)"
               />
-              <FlexInput v-else control-type="input" type="text" :model-value="currentUserText" :placeholder="$translate('WORKSTATION_CURRENT_USER')" :readonly="true" />
-            </div>
-          </FlexBox>
-
-          <!-- History (FR-09), read-only, shown like the history of DeviceManager: who did what when, changed fields new / old. -->
-          <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_HISTORY')">
-            <WorkstationHistory :histories="detail.History ?? []" />
-          </FlexBox>
-
-          <!-- One Save for every change incl. the position (A-46); Delete only in the mode (A-48, A-25: not in Settings). -->
-          <div class="ws-actions">
-            <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
-            <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
-            <FlexButton v-if="canDeleteHere" class="ws-delete" type="Error" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
+            </template>
+          </EmtField>
+          <div v-else class="ws-rows">
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_CURRENT_USER')" :value="currentUserText" />
           </div>
-          <FlexCallout v-if="busy" tone="info" icon="icon-info">{{ $translate('WORKSTATION_SAVING') }}</FlexCallout>
-        </form>
-      </template>
-    </div>
+        </FlexBox>
+
+        <!-- History (FR-09), read-only; closed at first like the history of the error detail: a long history must not push the rest out of the window. -->
+        <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_HISTORY')" :initial-expanded="false">
+          <WorkstationHistory :histories="detail.History ?? []" />
+        </FlexBox>
+      </div>
+
+      <!-- One Save for every change incl. the position (A-46); Delete only in the mode (A-48, A-25: not in Settings). Same buttons, order and look as the footer of the error code window. -->
+      <div class="ws-actions">
+          <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
+          <FlexButton v-if="canDeleteHere" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
+          <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
+      </div>
+    </form>
+
+    <!-- Asks once before the workstation is deleted; the cancel button has the focus first. -->
+    <FlexModal
+      as-confirm
+      confirm-variant="error"
+      :open="confirmDelete.open.value"
+      :title="translate('WORKSTATION_DELETE_TITLE')"
+      :message="confirmDelete.message.value"
+      :confirm-label="translate('WORKSTATION_DELETE')"
+      :cancel-label="translate('WORKSTATION_CANCEL')"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type ComputedRef } from 'vue';
 import { store } from '@fsdev/pluginapi';
+import { FlexDetailPropertyRow } from '@fsdev/base';
 import { FlexBox } from '@fsdev/box';
 import { FlexButton } from '@fsdev/button';
 import { FlexCallout } from '@fsdev/callout';
+import { FlexEmptyState } from '@fsdev/emptystate';
 import { FlexInput } from '@fsdev/input';
 import { FlexCheckbox } from '@fsdev/checkbox';
+import { FlexModal } from '@fsdev/overlay';
+import { FlexTag } from '@fsdev/tag';
+import { v4 as uuidv4 } from 'uuid';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (same as the EMT code editor).
 import 'element-plus/es/components/checkbox/style/css';
+import EmtField from '@/components/EmtField.vue';
+import EmtMultiSelect from '@/components/EmtMultiSelect.vue';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
 import WorkstationHistory from './WorkstationHistory.vue';
 import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
 import { getWorkstationConfig } from '../config';
-import { confirmDeleteWorkstation } from '../confirmDeleteWorkstation';
+import { useConfirmDeleteWorkstation } from '../useConfirmDeleteWorkstation';
 import { closeWorkstationWindows, requestHallCatalog } from '../hostEvents';
 import { buildLocationLabels, formatLocation, getPositionValidity, samePosition } from '../position';
 import { newWorkstationToken, sendWorkstationRequest } from '../requests';
@@ -210,11 +234,14 @@ const props = withDefaults(
     context?: WorkstationWindowContext;
     /** Map only: point picked in the placement step ("Add workstation"); put into the form, not saved yet. */
     position?: WorkstationPosition;
+    /** The title in the header of the right sheet (set by the opener); taken here so that it does not land on the root element. */
+    headerTitle?: string;
   }>(),
-  { workstationId: '', context: 'settings', position: undefined },
+  { workstationId: '', context: 'settings', position: undefined, headerTitle: '' },
 );
 
 const translate = useTranslate();
+const confirmDelete = useConfirmDeleteWorkstation();
 
 const canRead = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.READ);
 const canCreate = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE);
@@ -226,8 +253,17 @@ const { getCatalog, getLastChanged } = mapGetters<{
   getLastChanged: ComputedRef<IFuncWorkstationChanged | null>;
 }>(WORKSTATION_STORE_KEY);
 
-const uid = Math.random().toString(36).slice(2, 10);
-const ids = { description: `ws-description-${uid}` };
+/** Ids of the fields: the labels and the error lines refer to them. */
+const idPrefix = `ws-${uuidv4()}`;
+const ids = {
+  code: `${idPrefix}-code`,
+  name: `${idPrefix}-name`,
+  location: `${idPrefix}-location`,
+  description: `${idPrefix}-description`,
+  active: `${idPrefix}-active`,
+  errorCodes: `${idPrefix}-error-codes`,
+  user: `${idPrefix}-user`,
+};
 
 type LoadState = 'loading' | 'loaded' | 'notFound' | 'forbidden' | 'error';
 type TextField = 'Name' | 'Description';
@@ -458,7 +494,7 @@ function deleteWorkstation() {
   if (!canDeleteHere.value || busy.value) {
     return;
   }
-  confirmDeleteWorkstation(props.workstationId, form.Code, closeWorkstationWindows);
+  confirmDelete.ask(props.workstationId, form.Code, closeWorkstationWindows);
 }
 
 /** Map: the point picked in the placement step goes into the form, marked as not saved (AC-105, AC-79). */
@@ -515,6 +551,9 @@ function fieldError(field: string): string {
 
 /** Errors the form cannot place next to a field. */
 const generalErrors = computed(() => validationErrors.value.filter((error) => !FIELDS.includes(error.Field)));
+
+/** Something to say above the sections (removed, conflict, save failed, errors without a field). */
+const hasNotices = computed(() => removed.value || conflictByName.value !== null || saveErrorKey.value !== '' || generalErrors.value.length > 0);
 
 /** Same rules as the server (07 §3.3), so most mistakes are shown without a round trip. */
 function validate(): WorkstationValidationError[] {
@@ -677,27 +716,59 @@ watch(getLastChanged, (change) => {
 </script>
 
 <style scoped>
-.ws-window {
-  padding: 0 1rem 1rem;
-}
-
 /*
- * Sections keep the card of FlexBox (@fsdev/box), with less room than its 16px: 0.75rem around the content and between the fields,
- * the spacing of the error code window (ErrorCodeEditor.vue).
+ * The panel body of the right sheet has its own padding (8px). As in the error code window (ErrorCodeEditor.vue):
+ * the window fills the height of the panel, the sections scroll by themselves and the buttons stay at the bottom.
+ * FlexBox keeps 12px above the next box by itself, so the sections get no own gap.
  */
-.ws-window :deep(.boxHeader) {
+.ws-window,
+.ws-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   min-height: 0;
-  padding: 0.75rem 0.75rem 0.5rem;
 }
-.ws-window :deep(.collapsable-wrapper) {
-  padding: 0 0.75rem;
+.ws-scroll {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 8px;
 }
-.ws-window :deep(.collapsable-wrapper.is-expanded) {
-  padding-bottom: 0.75rem;
+.ws-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
 }
-.ws-window :deep(.collapsable-block) {
+.ws-fields {
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
 }
+/* The rows of a read-only section sit one under the other; the rows draw themselves (as in the error detail window). */
+.ws-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ws-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ws-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Same as .emt-actions of the error code window (ErrorCodeEditor.vue), without sticky: the footer is outside the scrolling .ws-scroll and stays at the bottom by the flex layout. */
+.ws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  background: var(--background-container);
+}
+/* FlexCheckbox fills a checked box with --primary-dark-100, which WebApplication does not declare: same fallback as the error code window. */
 .ws-window :deep(.el-checkbox__input.is-checked .el-checkbox__inner),
 .ws-window :deep(.el-checkbox__input.is-indeterminate .el-checkbox__inner) {
   background-color: var(--primary-dark-100, #343437);
@@ -706,91 +777,9 @@ watch(getLastChanged, (change) => {
 .ws-window :deep(.el-checkbox__input.is-focus .el-checkbox__inner) {
   border-color: var(--primary-dark-100, #343437);
 }
-.title {
-  border-bottom: solid 1px var(--gray-dark);
-  margin-bottom: 1rem;
-}
-/* clear of the back button of the window, as the title of the error code window (ErrorCodeEditor.vue) */
-.window-title {
-  padding-left: 0.75rem;
-}
-.ws-body,
-.ws-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.ws-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.ws-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.ws-delete {
-  margin-left: auto;
-}
-
-/* Native textarea (OQ-F1 = a) with the look of FlexInput: same host variables as its fsi tokens, own classes only. */
-.ws-textarea {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.ws-textarea__label {
-  font-size: 13.3px;
-  line-height: 16px;
-  color: var(--text-placeholder, #adadad);
-}
-.ws-textarea__control {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 32px;
-  padding: 6px 8px;
-  border: none;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px var(--outline, #e3e3e3) inset;
-  background: var(--neutral-500-overlay-8, #e2e2e2);
-  color: var(--text-body, #343437);
-  font-family: inherit;
-  font-size: 15.2px;
-  line-height: 20px;
-  resize: vertical;
-  outline: none;
-  transition:
-    background 0.3s ease,
-    box-shadow 0.3s ease;
-}
-.ws-textarea__control:focus {
-  background: var(--background-neutral, #f5f5f5);
-  box-shadow: 0 0 0 1px var(--outline-active, #83bb26) inset;
-}
-.ws-textarea__control:focus-visible {
-  outline: 2px solid var(--outline-active, #83bb26);
-  outline-offset: 1px;
-}
-.ws-textarea__control:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-.ws-textarea--readonly .ws-textarea__control {
-  background: var(--background-neutral, #f5f5f5);
-  resize: none;
-}
-.ws-textarea--invalid .ws-textarea__control,
-.ws-textarea--invalid .ws-textarea__control:focus {
-  box-shadow: 0 0 0 1px var(--error, #b40a0f) inset;
-}
-.ws-textarea--invalid .ws-textarea__label,
-.ws-textarea__error {
-  color: var(--error, #b40a0f);
-}
-.ws-textarea__error {
-  font-size: 13.3px;
-  line-height: 150%;
-  letter-spacing: 0.2px;
+.ws-window :deep(.el-checkbox:not(.is-disabled):hover .el-checkbox__input.is-checked .el-checkbox__inner),
+.ws-window :deep(.el-checkbox:not(.is-disabled):hover .el-checkbox__input.is-indeterminate .el-checkbox__inner) {
+  background-color: var(--primary-dark-100, #343437);
+  border-color: var(--primary-dark-100, #343437);
 }
 </style>
