@@ -1,31 +1,31 @@
 <template>
-  <div ref="pageElement" class="emt-page" :class="{ 'emt-page--fit': !embedded }">
+  <!-- SPIKE: only the controls of ai-controls, no own styles (layout = FlexStack + FlexScrollArea, label = FlexLabel, confirmation = FlexModal). -->
+  <FlexStack ref="pageStack" gap="m">
     <!-- The result of a tap is a toast in the corner of the window (teleported to the body), so that it never pushes the tiles down (a second tap would hit another tile). -->
     <FlexToastStack :items="toasts" position="top-end" :close-label="translate('EMT_CLOSE')" @close="onToastClose" />
 
     <!-- The location stays in view above the grid area (it does not scroll with the tiles). -->
-    <div v-if="loadState === 'ready' && locationEnabled" class="emt-location">
-      <EmtField :id="locationFieldId" :label="translate('EMT_COL_LOCATION')">
-        <!-- Big field for a finger; not searchable, so that no on-screen keyboard opens. The order of the locations is the one of the backend. -->
-        <FlexInput
-          :id="locationFieldId"
-          ref="locationField"
-          type="select"
-          size="l"
-          inputmode="none"
-          :model-value="locationId"
-          :options="locationOptions"
-          :sort-options="false"
-          :searchable="false"
-          :label="translate('EMT_COL_LOCATION')"
-          :placeholder="translate('EMT_SELECT_PLACEHOLDER')"
-          @update:model-value="setLocation"
-        />
-      </EmtField>
-    </div>
+    <FlexStack v-if="loadState === 'ready' && locationEnabled" gap="xs">
+      <FlexLabel :for="locationFieldId" :text="translate('EMT_COL_LOCATION')" block />
+      <!-- Big field for a finger; not searchable, so that no on-screen keyboard opens. The order of the locations is the one of the backend. -->
+      <FlexInput
+        :id="locationFieldId"
+        ref="locationField"
+        type="select"
+        size="l"
+        inputmode="none"
+        :model-value="locationId"
+        :options="locationOptions"
+        :sort-options="false"
+        :searchable="false"
+        :label="translate('EMT_COL_LOCATION')"
+        :placeholder="translate('EMT_SELECT_PLACEHOLDER')"
+        @update:model-value="setLocation"
+      />
+    </FlexStack>
 
     <!-- The grid area: the whole rest of the page; it scrolls by itself when there are more tiles than room. -->
-    <div class="emt-top" :aria-busy="loadState === 'loading'">
+    <FlexScrollArea padding="s" :aria-busy="loadState === 'loading'">
       <FlexEmptyState v-if="loadState === 'loading'" variant="loading" :title="translate('EMT_LOADING')" />
 
       <FlexEmptyState v-else-if="loadState === 'failed'" variant="error" :title="translate('EMT_REPORT_LOAD_FAILED')" :message="translate('EMT_REASON_Unavailable')" :retry-label="translate('EMT_RETRY')" @retry="loadAll" />
@@ -34,29 +34,29 @@
         <FlexEmptyState v-if="codes.length === 0" variant="empty" :title="translate('EMT_REPORT_NO_CODES_TITLE')" :message="translate(workstationScoped ? 'EMT_REPORT_NO_WORKSTATION_CODES' : 'EMT_REPORT_NO_CODES')" />
         <ErrorCodeGrid v-else :codes="codes" :error-by-code="errorByCode" :fields="fields" :status-labels="statusLabels" :busy-code-id="busyCodeId" :busy-label="$translate('EMT_REPORT_SENDING')" @select="onSelect" />
       </template>
-    </div>
+    </FlexScrollArea>
 
-    <!--
-      One tap on a tile asks once before the error is reported. The design keeps the own dialog (cross in the header, one big Confirm over the whole width):
-      FlexModal has no close cross and no full-width footer, and its classes must not be changed from outside (overlay rule D3).
-    -->
-    <ConfirmReportDialog
-      v-if="pendingCode !== null"
+    <!-- One tap on a tile asks once before the error is reported (FlexModal, confirmation configuration; the facts are its body). -->
+    <FlexModal
+      as-confirm
+      confirm-variant="primary"
+      :open="pendingCode !== null"
       :title="translate('EMT_REPORT_CONFIRM')"
-      :error-label="translate('EMT_REPORT_CONFIRM_ERROR')"
-      :error-text="pendingCode.Title"
-      :time-label="translate('EMT_REPORT_CONFIRM_TIME')"
-      :time-text="formatDateTime(pendingAt)"
       :confirm-label="translate('EMT_CONFIRM')"
-      :close-label="translate('EMT_CANCEL')"
+      :cancel-label="translate('EMT_CANCEL')"
       @confirm="confirmReport"
-      @cancel="pendingCode = null"
-    />
-  </div>
+      @close="pendingCode = null"
+    >
+      <FlexStack gap="s">
+        <FlexDetailPropertyRow :label="translate('EMT_REPORT_CONFIRM_ERROR')" :value="pendingCode?.Title ?? ''" />
+        <FlexDetailPropertyRow :label="translate('EMT_REPORT_CONFIRM_TIME')" :value="formatDateTime(pendingAt)" />
+      </FlexStack>
+    </FlexModal>
+  </FlexStack>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComputedRef } from 'vue';
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComponentPublicInstance, type ComputedRef } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import { FlexEmptyState } from '@fsdev/emptystate';
 import { FlexInput } from '@fsdev/input';
@@ -71,9 +71,10 @@ import { fillPlaceholders, gridCodes, latestErrorByCode, loadStoredLocation, ope
 import type { IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
 import type { ErrorCodeOption, ErrorSummary, LocationOption, ModuleConfig } from '@/types';
 import { moduleConfig } from '@fsdev/pluginapi';
+import { FlexDetailPropertyRow, FlexScrollArea, FlexStack } from '@fsdev/base';
+import { FlexLabel } from '@fsdev/label';
+import { FlexModal } from '@fsdev/overlay';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
-import EmtField from './EmtField.vue';
-import ConfirmReportDialog from './ConfirmReportDialog.vue';
 
 /** How often the own errors are read again (the tiles show the status of the newest own error per code). */
 const REFRESH_INTERVAL_MS = 5000;
@@ -106,7 +107,9 @@ const pendingCode = ref<ErrorCodeOption | null>(null);
 /** When the tile was tapped: the dialog shows it as the time of the report. */
 const pendingAt = ref(0);
 const busyCodeId = ref<string | null>(null);
-const pageElement = ref<HTMLElement | null>(null);
+const pageStack = ref<ComponentPublicInstance | null>(null);
+/** The root element of the page (FlexStack): it gets the height that is left on the screen when the page is not embedded. */
+const pageElement = computed(() => (pageStack.value?.$el instanceof HTMLElement ? pageStack.value.$el : null));
 /** The result of the last tap; at most one toast, a new one replaces the old one. */
 const toasts = ref<FlexToastStackItem[]>([]);
 let toastSequence = 0;
@@ -280,49 +283,3 @@ function onVisibilityChange() {
   }
 }
 </script>
-
-<style scoped>
-.emt-page {
-  padding: 1rem;
-}
-
-/* In the right sheet the panel body already has its padding. */
-.emt-page:not(.emt-page--fit) {
-  padding: 0;
-}
-
-/*
- * Not embedded: the page is as high as the visible part of the shell container (see useFitToViewport) and never scrolls itself;
- * the grid area takes the rest and scrolls on its own when there are more tiles than room.
- */
-.emt-page--fit {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-}
-
-.emt-page--fit .emt-location {
-  flex: none;
-}
-
-.emt-page--fit .emt-top {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  /* room for the shadow of the tiles, which the scroll area would cut off */
-  padding: 0.25rem;
-}
-
-.emt-location {
-  max-width: 28rem;
-  margin-bottom: 1rem;
-}
-
-@media (max-width: 519px) {
-  .emt-page {
-    padding: 0.5rem;
-  }
-}
-</style>

@@ -1,33 +1,32 @@
 <template>
   <div class="emt-page">
-    <!-- Loading, empty and failed states are shown by the table itself. -->
     <FlexTable
-      v-model:sort="sort"
-      v-model:filters="filters"
+      class="emt-table"
       :columns="columns"
       :rows="rows"
       row-key="ErrorId"
       header="inline"
       scroll="overlay"
+      search
+      v-model:query="query"
+      filter-mode="external"
+      sort-mode="external"
+      :tools="['refresh']"
       :loading="loading"
-      :error="failed"
+      :error="loadError"
+      v-model:filters="filters"
+      v-model:sort="sort"
+      :row-status="rowStatus"
+      :status-labels="statusLabels"
+      status-field="Status"
       :row-actions="rowActions"
       @open="openRow"
       @row-action="onRowAction"
-      @retry="loadErrors"
+      @tool="onTool"
+      @retry="reload"
     >
-      <template #cell-ReportedAt="{ row }">
-        <span>{{ errorCellText(row.ReportedAt, 'ReportedAt', translate) }}</span>
-      </template>
-
-      <template #cell-Severity="{ row }">
-        <span>{{ errorCellText(row.Severity, 'Severity', translate) }}</span>
-      </template>
-
-      <template #cell-Status="{ row }">
-        <FlexTag v-if="row.Status" :tone="statusTone(String(row.Status))" :text="errorCellText(row.Status, 'Status', translate)" />
-        <span v-else>-</span>
-      </template>
+      <template #cell-ReportedAt="{ row }">{{ errorCellText(row.ReportedAt, 'ReportedAt', translate) }}</template>
+      <template #cell-Severity="{ row }">{{ errorCellText(row.Severity, 'Severity', translate) }}</template>
     </FlexTable>
 
     <!-- Asks once before an error is deleted for good; the cancel button has the focus first. -->
@@ -46,77 +45,105 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * SPIKE table 8 (8.0.1-table-ai-component.1): the rows come from the server table ERROR_LIST of the backend, the same one table 7 used
+ * (useServerTable, filter and sort on the server, `filterMode`/`sortMode` "external"); the backend keeps the rows up to date by itself.
+ */
 import { computed, ref } from 'vue';
 import { FlexModal } from '@fsdev/overlay';
-import { FlexTable, type FlexTableFilters, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
-import { FlexTag } from '@fsdev/tag';
-import { OPEN_STATUSES } from '@/constants';
-import type { ErrorSummary } from '@/types';
+import { FlexTable, type FlexTableColumn, type FlexTableFilters, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
+import { OPEN_STATUSES, SEVERITIES, STATUSES, TABLES } from '@/constants';
 import { useTranslate } from '@/utils/format';
 import { statusTone } from '@/utils/statusTone';
-import { closeRightWindows, errorCellText, errorTableColumns, errorTableRow, openErrorDetail } from '@/utils/errorTable';
+import { closeRightWindows, errorCellText, openErrorDetail } from '@/utils/errorTable';
 import { useConfirmDelete } from '@/composables/useConfirmDelete';
+import { useServerTable } from '@/composables/useServerTable';
 import { canCreateTicket, canOfferTicket, createTicketForErrorId } from '@/utils/ticketing';
 
 const translate = useTranslate();
 const confirmDelete = useConfirmDelete();
 
-const errors = ref<ErrorSummary[]>([]);
-const loading = ref(false);
-const failed = ref(false);
+/** Only unfinished errors are shown at first (FR-18); the user changes it in the status filter like any other filter. */
+const filters = ref<FlexTableFilters>({ Status: [...OPEN_STATUSES] });
+const sort = ref<FlexTableSort | null>({ key: 'ReportedAt', dir: 'desc' });
+const query = ref('');
 
-/**
- * TODO: the rows of the error list. `@fsdev/table` 8 has no server message protocol (the AMF `ErrorListTable` of the backend served the old table),
- * and the frontend has no request for all errors yet (`funcGetMyErrors` is the reporter's own errors only). Once the backend offers one (for
- * example `funcGetErrors`, Manage-Errors), load it here: on mount, on activation, and when `plugins.emt.objectStore` `errorsVersion` changes.
- */
-async function loadErrors() {
-  loading.value = false;
-  failed.value = false;
+/** The text columns list every value the backend reports for them (FilterValues), not only those of the loaded rows (table M6). */
+function serverOptions(key: string) {
+  return filterValues.value[key] ?? [];
 }
 
-const rows = computed<FlexTableRow[]>(() => errors.value.map(errorTableRow));
+const columns = computed<FlexTableColumn[]>(() => [
+  { key: 'ErrorNumber', label: translate('EMT_COL_ERROR_NUMBER'), sortKey: 'Number', options: serverOptions('ErrorNumber') },
+  { key: 'ReportedAt', label: translate('EMT_COL_REPORTED_AT'), kind: 'date' },
+  { key: 'LocationPath', label: translate('EMT_COL_LOCATION'), options: serverOptions('LocationPath') },
+  { key: 'ErrorCode', label: translate('EMT_COL_ERROR_CODE'), options: serverOptions('ErrorCode') },
+  { key: 'CodeTitle', label: translate('EMT_COL_CODE_TITLE'), options: serverOptions('CodeTitle') },
+  { key: 'Severity', label: translate('EMT_COL_SEVERITY'), options: SEVERITIES.map((value) => ({ value, label: translate('EMT_SEVERITY_' + value) })) },
+  { key: 'Status', label: translate('EMT_COL_STATUS'), statusTag: true, options: STATUSES.map((value) => ({ value, label: translate('EMT_STATUS_' + value) })) },
+  { key: 'TicketNumber', label: translate('EMT_COL_TICKET'), options: serverOptions('TicketNumber') },
+  { key: 'ReporterName', label: translate('EMT_COL_REPORTER'), options: serverOptions('ReporterName') },
+]);
 
-const columns = computed(() => errorTableColumns(translate));
+const { rows, loading, error, filterValues, reload } = useServerTable({ modelId: TABLES.ERROR_LIST, rowKey: 'ErrorId', columns, filters, sort, query });
 
-const sort = ref<FlexTableSort | null>({ key: 'ReportedAt', dir: 'desc' });
+const loadError = computed(() => (error.value === null ? null : translate('EMT_REASON_' + (error.value === 'Denied' ? 'Forbidden' : 'Unavailable'))));
 
-/** Only unfinished errors are shown at first (FR-18); the user can change the filter of the status. */
-const filters = ref<FlexTableFilters>({ Status: [...OPEN_STATUSES] });
+const statusLabels = computed(() => Object.fromEntries(STATUSES.map((value) => [value, translate('EMT_STATUS_' + value)])));
 
-/** Edit and delete for every error; a ticket only when the ticketing module lets the user create one and the error can get one. */
+function rowStatus(row: FlexTableRow): string {
+  return statusTone(String(row.Status));
+}
+
 function rowActions(row: FlexTableRow): Array<FlexTableRowAction | false> {
   return [
-    { id: 'edit', label: translate('EMT_EDIT_ERROR'), icon: 'icon-pencil' },
-    canCreateTicket() && canOfferTicket(row) && { id: 'ticket', label: translate('EMT_CREATE_TICKET'), icon: 'icon-ticket_add' },
-    { id: 'delete', label: translate('EMT_DELETE'), icon: 'icon-trash' },
+    { id: 'edit', label: translate('EMT_EDIT_ERROR'), icon: 'pencil' },
+    canCreateTicket() && canOfferTicket(row) && { id: 'ticket', label: translate('EMT_CREATE_TICKET'), icon: 'ticket_add' },
+    { id: 'delete', label: translate('EMT_DELETE'), icon: 'trash' },
   ];
 }
 
-/** The row key is the error id. */
 function openRow(row: FlexTableRow) {
   openErrorDetail(String(row.ErrorId));
 }
 
+/** The row of the event is a copy: only its key is used. */
 function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
   const errorId = String(row.ErrorId);
-  if (id === 'edit') {
-    openErrorDetail(errorId);
-  } else if (id === 'ticket') {
-    // opens the ticket draft of the ticketing module for the error of the row
-    void createTicketForErrorId(errorId);
-  } else if (id === 'delete') {
-    // The deleted error may still be open in the detail window, so that is closed too.
-    confirmDelete.askDeleteError(errorId, () => {
-      closeRightWindows();
-      void loadErrors();
-    });
+  switch (id) {
+    case 'edit':
+      openErrorDetail(errorId);
+      break;
+    case 'ticket':
+      void createTicketForErrorId(errorId);
+      break;
+    case 'delete':
+      confirmDelete.askDeleteError(errorId, closeRightWindows);
+      break;
+  }
+}
+
+function onTool({ id }: { id: string }) {
+  if (id === 'refresh') {
+    reload();
   }
 }
 </script>
 
 <style scoped>
+/*
+ * SPIKE table 8: `isolation: isolate` keeps the z-index of the FlexTable chrome (3) inside the page, so the service status overlay of
+ * the shell (HorizonServiceStatus, position fixed, z-index 1, same stacking context #content) stays above the table and can be closed.
+ */
 .emt-page {
-  padding: 1rem;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  isolation: isolate;
+}
+.emt-table {
+  flex: 1;
+  min-height: 0;
 }
 </style>
