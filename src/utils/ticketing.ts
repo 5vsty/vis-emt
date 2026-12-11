@@ -32,11 +32,12 @@ export function canCreateTicket(): boolean {
   return state[TICKETING_STORE]?.capabilities?.Create === true;
 }
 
-/** The text of the ticket: number, title and code, the place and who reported it when; then the description of the error. */
+/** The text of the ticket: number, title and code, the workstation and the place, who reported it when; then the description of the error. */
 export function ticketText(error: Partial<ErrorSummary>, description?: string): string {
   const head = [error.ErrorNumber, error.CodeTitle, error.ErrorCode].filter((part) => part).join(' · ');
   const reported = [error.ReporterName, error.ReportedAt ? formatDateTime(error.ReportedAt) : ''].filter((part) => part).join(', ');
-  return [head, error.LocationPath, reported, description].filter((part) => part).join('\n');
+  const workstation = [error.WorkstationCode, error.WorkstationName].filter((part) => part).join(' · ');
+  return [head, workstation, error.LocationPath, reported, description].filter((part) => part).join('\n');
 }
 
 /** Opens the pre-filled ticket draft of the ticketing module for an error; the manager chooses the assignee there. */

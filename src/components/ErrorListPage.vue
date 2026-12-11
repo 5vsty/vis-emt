@@ -76,7 +76,7 @@ function serverOptions(key: string) {
 const columns = computed<FlexTableColumn[]>(() => [
   { key: 'ErrorNumber', label: translate('EMT_COL_ERROR_NUMBER'), sortKey: 'Number', options: serverOptions('ErrorNumber') },
   { key: 'ReportedAt', label: translate('EMT_COL_REPORTED_AT'), kind: 'date' },
-  { key: 'LocationPath', label: translate('EMT_COL_LOCATION'), options: serverOptions('LocationPath') },
+  { key: 'Workstation', label: translate('EMT_COL_WORKSTATION'), options: serverOptions('Workstation') },
   { key: 'ErrorCode', label: translate('EMT_COL_ERROR_CODE'), options: serverOptions('ErrorCode') },
   { key: 'CodeTitle', label: translate('EMT_COL_CODE_TITLE'), options: serverOptions('CodeTitle') },
   { key: 'Severity', label: translate('EMT_COL_SEVERITY'), options: SEVERITIES.map((value) => ({ value, label: translate('EMT_SEVERITY_' + value) })) },

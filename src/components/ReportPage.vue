@@ -4,8 +4,17 @@
     <!-- The result of a tap is a toast in the corner of the window (teleported to the body), so that it never pushes the tiles down (a second tap would hit another tile). -->
     <FlexToastStack :items="toasts" position="top-end" :close-label="translate('EMT_CLOSE')" @close="onToastClose" />
 
+    <!-- The workstation of the user replaces the location: shown only, the backend attaches it to the error. One line "Workstation: …". -->
+    <!-- Designer review 2026-12-07: the location glyph of AMF (icon-location_ico, in the size of the text), the name of the field in bold, then the workstation as plain text; one FlexLabel, the font of the label. -->
+    <FlexStack v-if="loadState === 'ready' && workstation !== null" class="emt-report-workstation" direction="row" align="center" gap="s">
+      <FlexLabel as="span" :text="workstationLine" block>
+        <template #prefix><FlexAppIcon name="location_ico" size="inherit" /></template>
+        <strong>{{ translate('EMT_COL_WORKSTATION') }}:</strong> {{ workstationText }}
+      </FlexLabel>
+    </FlexStack>
+
     <!-- The location stays in view above the grid area (it does not scroll with the tiles). -->
-    <FlexStack v-if="loadState === 'ready' && locationEnabled" gap="xs">
+    <FlexStack v-else-if="loadState === 'ready' && locationEnabled" gap="xs">
       <FlexLabel :for="locationFieldId" :text="translate('EMT_COL_LOCATION')" block />
       <!-- Big field for a finger; not searchable, so that no on-screen keyboard opens. The order of the locations is the one of the backend. -->
       <FlexInput
@@ -56,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComponentPublicInstance, type ComputedRef } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComponentPublicInstance, type ComputedRef } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import { FlexEmptyState } from '@fsdev/emptystate';
 import { FlexInput } from '@fsdev/input';
@@ -69,9 +78,9 @@ import { useFitToViewport } from '@/composables/useFitToViewport';
 import { openErrorDetail } from '@/utils/errorTable';
 import { fillPlaceholders, gridCodes, latestErrorByCode, loadStoredLocation, openErrorsByCode, storeLocation, TILE_STATUSES, tileFields } from '@/utils/errorCodeGrid';
 import type { IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
-import type { ErrorCodeOption, ErrorSummary, LocationOption, ModuleConfig } from '@/types';
+import type { ErrorCodeOption, ErrorSummary, LocationOption, ModuleConfig, ReportWorkstation } from '@/types';
 import { moduleConfig } from '@fsdev/pluginapi';
-import { FlexDetailPropertyRow, FlexScrollArea, FlexStack } from '@fsdev/base';
+import { FlexAppIcon, FlexDetailPropertyRow, FlexScrollArea, FlexStack } from '@fsdev/base';
 import { FlexLabel } from '@fsdev/label';
 import { FlexModal } from '@fsdev/overlay';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
@@ -97,7 +106,13 @@ const locations = ref<LocationOption[]>([]);
 const locationEnabled = ref(false);
 /** The backend narrowed the codes to the workstation of the user (an empty list then gets its own text). */
 const workstationScoped = ref(false);
+/** The workstation of the user (null = none: the location is chosen as before). */
+const workstation = ref<ReportWorkstation | null>(null);
+/** "Code · Name" and where it stands, when it is placed. */
+const workstationText = computed(() => (workstation.value === null ? '' : [workstation.value.Code, workstation.value.Name, workstation.value.PlaceText].filter((part) => part).join(' · ')));
 const locationId = ref('');
+/** The whole line as text: the tooltip / accessible text of the line. */
+const workstationLine = computed(() => `${translate('EMT_COL_WORKSTATION')}: ${workstationText.value}`);
 const locationFieldId = `emt-report-location-${uuidv4()}`;
 /** FlexInput exposes `focus()`; for a select it also opens the menu. */
 const locationField = ref<{ focus: () => void; blur: () => void } | null>(null);
@@ -118,14 +133,16 @@ let toastSequence = 0;
 const pendingRequestIds = new Map<string, string>();
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
-const openByCode = computed(() => openErrorsByCode(myErrors.value, locationEnabled.value && locationId.value !== '' ? locationId.value : null));
-const errorByCode = computed(() => latestErrorByCode(myErrors.value, locationEnabled.value && locationId.value !== '' ? locationId.value : null));
+const filterLocationId = computed(() => (locationEnabled.value && locationId.value !== '' ? locationId.value : null));
+const filterWorkstationId = computed(() => workstation.value?.WorkstationId ?? null);
+const openByCode = computed(() => openErrorsByCode(myErrors.value, filterLocationId.value, filterWorkstationId.value));
+const errorByCode = computed(() => latestErrorByCode(myErrors.value, filterLocationId.value, filterWorkstationId.value));
 /** What a tile shows (module config ReportPage.TileFields). */
 const fields = tileFields((Object.values(moduleConfig)[0] as ModuleConfig | undefined)?.ReportPage?.TileFields);
 const statusLabels = computed(() => Object.fromEntries(TILE_STATUSES.map((status) => [status, translate('EMT_STATUS_' + status)])));
 
 // The page fills the visible part of the shell container, so that only the grid area scrolls, never the shell.
-useFitToViewport(pageElement, () => !props.embedded, [loadState, locationEnabled]);
+useFitToViewport(pageElement, () => !props.embedded, [loadState, locationEnabled, workstation]);
 
 /** The locations as options of the select, in the order of the backend. */
 const locationOptions = computed(() => locations.value.map((location) => ({ value: location.LocationId, name: location.Path })));
@@ -146,21 +163,31 @@ function onToastClose(id: string | number) {
   toasts.value = toasts.value.filter((toast) => toast.id !== id);
 }
 
-async function loadFormData(): Promise<boolean> {
+/** @param restoreStoredLocation false = a missing location stays empty (the reporter has to choose it, BR-05), instead of the one of the last visit. */
+async function loadFormData(restoreStoredLocation = true): Promise<boolean> {
   const response = await sendRequest<IFuncResponseGetReportFormData>({ ID: MESSAGE_ID.EMT, funcGetReportFormData: '', RequestId: '' });
   if (response.Successful !== true) {
     return false;
   }
   codes.value = gridCodes(response.ErrorCodes ?? []);
   workstationScoped.value = response.WorkstationScoped === true;
+  workstation.value = response.Workstation ?? null;
   locations.value = response.Locations ?? [];
   locationEnabled.value = response.LocationEnabled !== false;
   if (locationEnabled.value && !locations.value.some((location) => location.LocationId === locationId.value)) {
-    const stored = loadStoredLocation();
+    const stored = restoreStoredLocation ? loadStoredLocation() : '';
     locationId.value = locations.value.some((location) => location.LocationId === stored) ? stored : '';
   }
   return true;
 }
+
+/**
+ * The backend decides the workstation when an error is reported, so the page reads it again (FR-02, FR-07): after every report, when the page is shown
+ * again and every FORM_REFRESH_TICKS quiet refresh. Otherwise a tablet open all shift would keep showing (and filtering the tiles by) the workstation
+ * of the start, and a tap could report the same problem again.
+ */
+const FORM_REFRESH_TICKS = 6;
+let refreshTicks = 0;
 
 /** Reads the own errors (to highlight the tiles). */
 async function loadMyErrors(): Promise<boolean> {
@@ -180,7 +207,8 @@ async function loadAll() {
 
 async function refreshQuietly() {
   if (loadState.value === 'ready' && busyCodeId.value === null && document.visibilityState !== 'hidden') {
-    await loadMyErrors();
+    refreshTicks = (refreshTicks + 1) % FORM_REFRESH_TICKS;
+    await (refreshTicks === 0 ? Promise.all([loadFormData(), loadMyErrors()]) : loadMyErrors());
   }
 }
 
@@ -236,7 +264,23 @@ async function confirmReport() {
     pendingRequestIds.delete(code.ErrorCodeId);
     const key = response.Duplicate === true ? 'EMT_REPORT_ALREADY' : 'EMT_REPORT_SENT';
     showNotice('success', fillPlaceholders(translate(key), { ErrorNumber: response.ErrorNumber ?? '' }));
-    await loadMyErrors();
+    await Promise.all([loadFormData(), loadMyErrors()]);
+    return;
+  }
+
+  // The workstation of the user was taken away between the form and the tap (BR-05): the backend now wants a location, so the form is read again and shows the select.
+  // The location of an earlier visit is not filled in: the reporter chooses it.
+  if (workstation.value !== null && response.Reason === 'ValidationFailed' && response.ValidationErrors?.some((item) => item.Field === 'LocationId')) {
+    pendingRequestIds.delete(code.ErrorCodeId);
+    locationId.value = '';
+    if (!(await loadFormData(false))) {
+      showNotice('error', translate('EMT_REPORT_FAILED'));
+      return;
+    }
+    showNotice('error', translate('EMT_REPORT_WORKSTATION_CHANGED'));
+    if (locationEnabled.value && locations.value.length > 0) {
+      locationField.value?.focus();
+    }
     return;
   }
 
@@ -265,6 +309,13 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
+// Shown again after another screen: the workstation may have changed meanwhile.
+onActivated(() => {
+  if (loadState.value === 'ready') {
+    void Promise.all([loadFormData(), loadMyErrors()]);
+  }
+});
+
 // The shell keeps the page alive when another screen opens, but the dialog, the toast and an open location menu sit in the body and would stay: close them.
 onDeactivated(() => {
   pendingCode.value = null;
@@ -283,3 +334,13 @@ function onVisibilityChange() {
   }
 }
 </script>
+
+<style scoped>
+/*
+ * The workstation line starts where the first tile starts: the tiles sit in a FlexScrollArea with padding "s" (8px).
+ * Above it as much room as below it down to the first tile: the gap "m" of the page stack (12px) + that padding (8px).
+ */
+.emt-report-workstation {
+  padding: 20px 8px 0;
+}
+</style>

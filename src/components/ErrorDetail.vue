@@ -19,7 +19,8 @@
             <FlexDetailPropertyRow :label="$translate('EMT_COL_SEVERITY')" :value="$translate('EMT_SEVERITY_' + error.Severity)" />
             <FlexDetailPropertyRow :label="$translate('EMT_COL_ERROR_CODE')" :value="`${error.ErrorCode} - ${error.CodeTitle}`" />
           </template>
-          <FlexDetailPropertyRow v-if="error.LocationPath" :label="$translate('EMT_COL_LOCATION')" :value="error.LocationPath" />
+          <FlexDetailPropertyRow v-if="workstationText" :label="$translate('EMT_COL_WORKSTATION')" :value="workstationText" />
+          <FlexDetailPropertyRow v-else-if="error.LocationPath" :label="$translate('EMT_COL_LOCATION')" :value="error.LocationPath" />
           <FlexDetailPropertyRow v-if="!readOnly" :label="$translate('EMT_COL_REPORTER')" :value="error.ReporterName" />
           <!-- No assignee: the row shows a dash by itself. -->
           <FlexDetailPropertyRow :label="$translate('EMT_COL_ASSIGNEE')" :value="error.AssigneeName ?? ''" />
@@ -140,6 +141,8 @@ const ticketText = computed(() => {
   }
   return current.TicketStatus ? `${current.TicketNumber} · ${translate('EMT_TICKET_STATUS_' + current.TicketStatus)}` : current.TicketNumber;
 });
+/** The name of the workstation of the error as it was when it was reported (its code if it had no name); empty for an error without one. It replaces the place row. */
+const workstationText = computed(() => error.value?.WorkstationName || error.value?.WorkstationCode || '');
 /** The description of the error code (current), else the own text of an error of an earlier version. */
 const description = computed(() => codeDescription.value || error.value?.Description || '');
 

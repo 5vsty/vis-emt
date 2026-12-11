@@ -1,4 +1,4 @@
-import type { AssignableUser, ErrorAction, ErrorCodeFull, ErrorCodeOption, ErrorEvent, ErrorSummary, LocationOption, Reason, ValidationError } from '@/types';
+import type { AssignableUser, ErrorAction, ErrorCodeFull, ErrorCodeOption, ErrorEvent, ErrorSummary, LocationOption, Reason, ReportWorkstation, ValidationError } from '@/types';
 
 interface ResponseBase {
   ID: string;
@@ -16,6 +16,8 @@ export interface IFuncResponseGetReportFormData extends ResponseBase {
   LocationEnabled?: boolean;
   /** true = the codes are only those of the user's workstation (missing = false, an older backend). */
   WorkstationScoped?: boolean;
+  /** The workstation of the user (null or missing = none): then the backend sends LocationEnabled = false and no Locations; the location of the error is the workstation. */
+  Workstation?: ReportWorkstation | null;
 }
 
 export interface IFuncResponseSubmitError extends ResponseBase {

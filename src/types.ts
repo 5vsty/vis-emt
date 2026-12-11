@@ -49,6 +49,15 @@ export interface LocationOption {
   Type: string;
 }
 
+/** The workstation of the reporter (assigned user): the backend attaches it to the error, the page only shows it. */
+export interface ReportWorkstation {
+  WorkstationId: string;
+  Code: string;
+  Name: string;
+  /** Where it stands (hall / floor labels); empty when it is not placed. */
+  PlaceText: string;
+}
+
 export interface ErrorSummary {
   ErrorId: string;
   ErrorNumber: string;
@@ -60,6 +69,10 @@ export interface ErrorSummary {
   CodeTitle: string;
   LocationId: string;
   LocationPath: string;
+  /** The workstation the error was reported from, as it was at that time (empty strings when there is none). */
+  WorkstationId: string;
+  WorkstationCode: string;
+  WorkstationName: string;
   ReporterUserId: string;
   ReporterName: string;
   AssigneeUserId: string | null;
