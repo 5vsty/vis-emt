@@ -12,18 +12,16 @@
       filter-mode="external"
       sort-mode="external"
       v-model:filters="filters"
-      :tools="['refresh']"
       :loading="loading"
       :error="loadError"
       v-model:sort="sort"
       :row-actions="rowActions"
       @open="openRow"
       @row-action="onRowAction"
-      @tool="onTool"
       @retry="reload"
     >
       <template #actions>
-        <FlexButton class="add-button" type="Primary" size="M" icon-type="icon-plus" :text="$translate('EMT_NEW_CODE')" :handle-click="newCode" />
+        <FlexButton class="add-button" type="Primary" size="S" icon-type="icon-plus" :text="$translate('EMT_NEW_CODE')" :handle-click="newCode" />
       </template>
       <template #cell-Active="{ row }">{{ activeText(row.Active) }}</template>
     </FlexTable>
@@ -121,12 +119,6 @@ function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
     openEditor(errorCodeId);
   } else if (id === 'delete') {
     confirmDelete.askDeleteErrorCode(errorCodeId, closeEditor);
-  }
-}
-
-function onTool({ id }: { id: string }) {
-  if (id === 'refresh') {
-    reload();
   }
 }
 

@@ -22,7 +22,7 @@
       @retry="loadWorkstationSnapshot"
     >
       <template #actions>
-        <FlexButton v-if="canCreate" type="Primary" size="M" icon-type="icon-plus" :text="$translate('WORKSTATION_NEW')" :handle-click="newWorkstation" />
+        <FlexButton v-if="canCreate" type="Primary" size="S" icon-type="icon-plus" :text="$translate('WORKSTATION_NEW')" :handle-click="newWorkstation" />
       </template>
 
       <!-- A position that does not fit the current build: a warning tag "unknown" (BR-12); the reason is its title and is read out. -->
