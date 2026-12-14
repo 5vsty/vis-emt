@@ -22,7 +22,7 @@ export interface OpenWorkstationWindowOptions {
 
 /**
  * Opens the workstation window (FR-03): from the table in Settings (`context: 'settings'`), or as form on the
- * map in the mode (`context: 'map'`, ADR-015). No id creates a new workstation. Opening another adaptive
+ * map (`context: 'map'`, ADR-015). No id creates a new workstation. Opening another adaptive
  * window stacks it, so the mode controller closes an open form first (05 F11).
  */
 export function openWorkstationWindow(workstationId?: string, options: OpenWorkstationWindowOptions = {}) {
@@ -49,7 +49,7 @@ export function closeWorkstationWindows() {
   getEventBus().emit(WORKSTATION_HOST_EVENTS.EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS, { Position: 'right' });
 }
 
-/** Asks Visualization for its hall catalog (07 §5.2; only from Settings > Workstations and when entering the mode). */
+/** Asks Visualization for its hall catalog (07 §5.2; only from Settings > Workstations and when the map shows Standard). */
 export function requestHallCatalog() {
   getEventBus().emit(MARKER_LAYER_EVENTS.HALL_CATALOG_REQUEST, {});
 }
@@ -75,7 +75,7 @@ export function switchToVisualizationPage() {
   });
 }
 
-/** `CHANGE_MODE` of the shell (07 §5.7): reapply the mode from the URL, or back to Standard when the conditions are lost. */
+/** `CHANGE_MODE` of the shell (07 §5.7): back to Standard when Settings opens the map while another mode is shown. */
 export function emitChangeMode(mode: string) {
   getEventBus().emit(WORKSTATION_HOST_EVENTS.CHANGE_MODE, mode);
 }

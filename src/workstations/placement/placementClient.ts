@@ -1,7 +1,7 @@
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { v4 as uuidv4 } from 'uuid';
-import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, WORKSTATION_VIEW_MODE, type WorkstationPermission } from '../constants';
+import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_MAP_VIEW_MODE, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, type WorkstationPermission } from '../constants';
 import { getWorkstationConfig } from '../config';
 import { hasWorkstationPermission } from '../useWorkstationPermission';
 import { initialPlacementClientState, needsPlacementTimer, reducePlacementClient, type PlacementClientEffect, type PlacementClientEvent, type PlacementClientState, type PlacementOutcome } from './placementClientState';
@@ -10,7 +10,7 @@ import type { PlacementEntry, PlacementPosition } from '../types';
 export type { PlacementOutcome } from './placementClientState';
 
 /**
- * Provider side of the placement step in the Workstation mode (07 §5.4 v0.7, 05 ADR-014): correlation by
+ * Provider side of the placement step on the map in Standard (07 §5.4, 05 ADR-014): correlation by
  * `sessionId`, START, STARTED/REJECTED (5 s guard), CONFIRMED (once), ENDED, CANCEL. The rules live in the
  * pure `placementClientState.ts`; this file wires them to the shared eventbus, a timer and the permissions.
  * Nothing is sent to the backend during the step (BR-14 (d), RV-18). The flows (add / move) are in
@@ -139,7 +139,7 @@ function ensureStarted() {
 }
 
 /**
- * Begins a session: START right away (the mode controller only calls this in the mode). Returns the
+ * Begins a session: START right away (the mode controller only calls this while the map shows Standard). Returns the
  * `sessionId`, or null if a session is already running (one at a time, BR-28) or the permission is missing (FR-15).
  */
 export function beginPlacement(options: BeginPlacementOptions): string | null {
@@ -161,7 +161,7 @@ export function beginPlacement(options: BeginPlacementOptions): string | null {
     request: {
       sessionId,
       providerId: WORKSTATION_PLACEMENT_PROVIDER_ID,
-      viewMode: WORKSTATION_VIEW_MODE,
+      viewMode: WORKSTATION_MAP_VIEW_MODE,
       entry: options.entry,
       subject: { id: options.subject.id, label: options.subject.label },
       // Never set: Visualization would bring its hall into view (zoom/pan) at every step start.

@@ -2,10 +2,12 @@ import { store } from '@fsdev/pluginapi';
 import { WORKSTATION_STORE_KEY } from './constants';
 import { isFuncWorkstationChanged, isWorkstationResponse } from './messages';
 import { resolveWorkstationRequest } from './requests';
+import { resolveUserManagerAnswer } from './account/workstationAccount';
 
 /**
  * Handles the workstation messages of an incoming batch (07 §3). Like the EMT handler, messages are
- * recognised by their func keys (all contain "Workstation"), not by ID. Other messages are left alone.
+ * recognised by their func keys (all contain "Workstation"), not by ID. Other messages are left alone,
+ * except the answer of UserManager to the account of a new workstation (FEATURE-2026-006).
  */
 export function handleWorkstationMessages(msgJson: unknown) {
   if (!Array.isArray(msgJson)) {
@@ -17,6 +19,8 @@ export function handleWorkstationMessages(msgJson: unknown) {
       store.commit(`${WORKSTATION_STORE_KEY}/workstationChanged`, msg);
     } else if (isWorkstationResponse(msg)) {
       resolveWorkstationRequest(msg);
+    } else {
+      resolveUserManagerAnswer(msg);
     }
   }
 }

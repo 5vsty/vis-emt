@@ -1,5 +1,5 @@
 import type { WORKSTATION_MESSAGE_ID } from './constants';
-import type { WorkstationChangeType, WorkstationDetail, WorkstationErrorCodeOption, WorkstationPosition, WorkstationReason, WorkstationSummary, WorkstationUserOption, WorkstationValidationError } from './types';
+import type { WorkstationChangeType, WorkstationDetail, WorkstationErrorCodeOption, WorkstationLocationOption, WorkstationPosition, WorkstationReason, WorkstationSummary, WorkstationUserOption, WorkstationValidationError } from './types';
 
 /**
  * Workstation messages (07 §3). Every request carries `func<X>: <token>`; the backend answers with
@@ -34,6 +34,8 @@ export interface IFuncCreateWorkstation {
   ErrorCodeIds?: string[];
   /** null = nobody. */
   CurrentUserId?: string | null;
+  /** Location of the GroupManager catalog, optional: null or left out = none. */
+  LocationId?: string | null;
 }
 
 export interface IFuncUpdateWorkstation {
@@ -49,8 +51,13 @@ export interface IFuncUpdateWorkstation {
   Description: string;
   /** The complete new list. */
   ErrorCodeIds: string[];
-  /** null removes the user. */
-  CurrentUserId: string | null;
+  /**
+   * null removes the user; left out keeps it. The window sends it only with the id of a newly created account (FEATURE-2026-006);
+   * the error code window sends the stored one.
+   */
+  CurrentUserId?: string | null;
+  /** Optional: left out keeps the stored location, null removes it. A stored id that left the catalog may be sent back unchanged. */
+  LocationId?: string | null;
 }
 
 export interface IFuncDeleteWorkstation {
@@ -67,8 +74,21 @@ export interface IFuncGetWorkstationOptions {
   funcGetWorkstationOptions: string;
 }
 
-/** 07 §3.3 v0.7: 5 requests (+ the options of the window); the position is saved with create/update when the form is saved (A-46). */
-export type WorkstationRequest = IFuncGetWorkstationSnapshot | IFuncGetWorkstation | IFuncCreateWorkstation | IFuncUpdateWorkstation | IFuncDeleteWorkstation | IFuncGetWorkstationOptions;
+/**
+ * FEATURE-2026-006: sets the account the window just created in UserManager (login = code) on a workstation that has none.
+ * Read + Create or Edit; never replaces an account (MessageKey WORKSTATION_ACCOUNT_ALREADY_SET).
+ */
+export interface IFuncAssignWorkstationAccount {
+  ID: ID;
+  /** Token = ClientRequestId. */
+  funcAssignWorkstationAccount: string;
+  WorkstationId: string;
+  /** Id of the new account. */
+  CurrentUserId: string;
+}
+
+/** 07 §3.3 v0.7: 5 requests (+ the options of the window, + the account of FEATURE-2026-006); the position is saved with create/update when the form is saved (A-46). */
+export type WorkstationRequest = IFuncGetWorkstationSnapshot | IFuncGetWorkstation | IFuncCreateWorkstation | IFuncUpdateWorkstation | IFuncDeleteWorkstation | IFuncGetWorkstationOptions | IFuncAssignWorkstationAccount;
 
 /* ---------------- backend -> frontend ---------------- */
 
@@ -120,6 +140,20 @@ export interface IFuncResponseGetWorkstationOptions extends WorkstationResponseB
   ErrorCodes?: WorkstationErrorCodeOption[];
   /** Sorted by name; empty when UserManager is not available. */
   Users?: WorkstationUserOption[];
+  /** Locations of GroupManager, sorted by name; empty when GroupManager is not available. */
+  Locations?: WorkstationLocationOption[];
+  /** false: GroupManager could not be read (the rest of the response is still valid). */
+  LocationsAvailable?: boolean;
+  /** FEATURE-2026-006: every login of UserManager (only for Create/Edit-Workstations), to refuse a taken login of a new account. */
+  Logins?: string[];
+}
+
+export interface IFuncResponseAssignWorkstationAccount extends WorkstationResponseBase {
+  funcResponseAssignWorkstationAccount: string;
+  Workstation?: WorkstationDetail;
+  /** With MessageKey WORKSTATION_USER_ALREADY_ASSIGNED: the workstation the account is already assigned to. */
+  AssignedWorkstationCode?: string;
+  AssignedWorkstationName?: string;
 }
 
 /** Push to subscribers that still have Read-Workstations. Token = WorkstationId. */
@@ -130,11 +164,20 @@ export interface IFuncWorkstationChanged {
   Workstation: WorkstationSummary | null;
 }
 
-export type WorkstationResponse = IFuncResponseGetWorkstationSnapshot | IFuncResponseGetWorkstation | IFuncResponseCreateWorkstation | IFuncResponseUpdateWorkstation | IFuncResponseDeleteWorkstation | IFuncResponseGetWorkstationOptions;
+export type WorkstationResponse =
+  IFuncResponseGetWorkstationSnapshot | IFuncResponseGetWorkstation | IFuncResponseCreateWorkstation | IFuncResponseUpdateWorkstation | IFuncResponseDeleteWorkstation | IFuncResponseGetWorkstationOptions | IFuncResponseAssignWorkstationAccount;
 
 /* ---------------- type guards ---------------- */
 
-const RESPONSE_KEYS = ['funcResponseGetWorkstationSnapshot', 'funcResponseGetWorkstation', 'funcResponseCreateWorkstation', 'funcResponseUpdateWorkstation', 'funcResponseDeleteWorkstation', 'funcResponseGetWorkstationOptions'] as const;
+const RESPONSE_KEYS = [
+  'funcResponseGetWorkstationSnapshot',
+  'funcResponseGetWorkstation',
+  'funcResponseCreateWorkstation',
+  'funcResponseUpdateWorkstation',
+  'funcResponseDeleteWorkstation',
+  'funcResponseGetWorkstationOptions',
+  'funcResponseAssignWorkstationAccount',
+] as const;
 
 function isObject(msg: unknown): msg is Record<string, unknown> {
   return msg !== null && typeof msg === 'object' && !Array.isArray(msg);

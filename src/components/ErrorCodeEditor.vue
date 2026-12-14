@@ -48,22 +48,28 @@
         <FlexCheckbox :id="ids.active" :model-value="form.Active" :label="$translate('EMT_COL_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
 
         <!--
-          Workstations that use this code (read from the workstation data); ticking more adds the code to them when this form is saved.
-          SPIKE: ai-controls has no multiple select for a form (input 2.0.0 dropped `multiple`, FlexMultiselectList belongs in a flyout only),
-          so every workstation is a FlexCheckbox; one that already uses the code stays ticked and cannot be unticked (add only).
+          Workstations that use this code (read from the workstation data): a select of @fsdev/input whose flyout holds a filter field
+          and a FlexMultiselectList. When this form is saved, a newly ticked workstation gets the code and an unticked one loses it.
         -->
         <FlexBox v-if="workstationSectionVisible" :label="$translate('WORKSTATION_CODE_SECTION')">
-          <FlexStack gap="xs" role="group" :aria-label="$translate('WORKSTATION_CODE_SELECT')">
-            <FlexCheckbox
-              v-for="choice in workstationChoices"
-              :id="`${idPrefix}-ws-${choice.value}`"
-              :key="choice.value"
-              :model-value="selectedWorkstations.includes(choice.value)"
-              :disabled="busy || !canEditWorkstations || !form.Active || isAssignedWorkstation(choice.value)"
-              @update:model-value="toggleWorkstation(choice.value, $event)"
-              >{{ choice.name }}</FlexCheckbox
+          <FlexStack gap="xs">
+            <FlexLabel :for="ids.workstations" :text="$translate('WORKSTATION_CODE_SELECT')" block />
+            <FlexInput
+              :id="ids.workstations"
+              type="select"
+              :model-value="selectedWorkstations"
+              :display-value="workstationsDisplay"
+              :label="$translate('WORKSTATION_CODE_SELECT')"
+              :disabled="busy || !canEditWorkstations || !form.Active"
+              :aria-describedby="`${ids.workstations}-hint`"
+              @update:model-value="setWorkstations($event)"
             >
-            <p>{{ $translate('WORKSTATION_CODE_ADD_HINT') }}</p>
+              <template #flyout="{ value, setValue }">
+                <FlexInput type="search" size="m" :label="$translate('WORKSTATION_CODE_SELECT')" :model-value="workstationFilter.query.value" @update:model-value="workstationFilter.setQuery($event)" />
+                <FlexMultiselectList :options="workstationFilter.visibleOptions.value" :model-value="workstationFilter.visibleSelected(value)" @update:model-value="setValue(workstationFilter.merge(value, $event))" />
+              </template>
+            </FlexInput>
+            <p :id="`${ids.workstations}-hint`">{{ $translate('WORKSTATION_CODE_ADD_HINT') }}</p>
             <FlexCallout v-if="workstationFailureText !== ''" tone="error" icon="icon-warning">{{ workstationFailureText }}</FlexCallout>
           </FlexStack>
         </FlexBox>
@@ -95,7 +101,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { store } from '@fsdev/pluginapi';
 import { FlexButton } from '@fsdev/button';
-import { FlexInput } from '@fsdev/input';
+import { FlexInput, FlexMultiselectList } from '@fsdev/input';
 import { FlexCheckbox } from '@fsdev/checkbox';
 import { FlexModal } from '@fsdev/overlay';
 import { v4 as uuidv4 } from 'uuid';
@@ -104,6 +110,7 @@ import { FlexLabel } from '@fsdev/label';
 import { FlexBox } from '@fsdev/box';
 import { FlexCallout } from '@fsdev/callout';
 import { useErrorCodeWorkstations, type WorkstationSaveFailure } from '@/workstations/useErrorCodeWorkstations';
+import { useMultiselectFilter } from '@/composables/useMultiselectFilter';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (no box, no tick without it);
 // each plugin injects the element-plus CSS it needs, as in instructions' ReportAreasFilterWindow.
 import 'element-plus/es/components/checkbox/style/css';
@@ -128,7 +135,14 @@ const confirmDelete = useConfirmDelete();
 
 /** Ids of the fields: the labels, the error lines and the checkbox refer to them. */
 const idPrefix = `emt-code-${uuidv4()}`;
-const ids = { code: `${idPrefix}-code`, title: `${idPrefix}-title`, description: `${idPrefix}-description`, severity: `${idPrefix}-severity`, active: `${idPrefix}-active` };
+const ids = {
+  code: `${idPrefix}-code`,
+  title: `${idPrefix}-title`,
+  description: `${idPrefix}-description`,
+  severity: `${idPrefix}-severity`,
+  active: `${idPrefix}-active`,
+  workstations: `${idPrefix}-workstations`,
+};
 
 interface FormState {
   Code: string;
@@ -152,17 +166,16 @@ const {
   canEdit: canEditWorkstations,
   choices: workstationChoices,
   selected: selectedWorkstations,
-  addedIds: addedWorkstationIds,
+  hasChanges: workstationsChanged,
   setSelected: setWorkstations,
-  addCodeToPicked,
+  saveWorkstations,
 } = useErrorCodeWorkstations(codeId, () => translate('WORKSTATION_ERROR_CODE_INACTIVE'));
-/** Already uses the code (selected, but not added in this form): stays ticked, add only. */
-function isAssignedWorkstation(id: string): boolean {
-  return selectedWorkstations.value.includes(id) && !addedWorkstationIds.value.includes(id);
-}
-function toggleWorkstation(id: string, checked: boolean) {
-  setWorkstations(checked ? [...selectedWorkstations.value, id] : selectedWorkstations.value.filter((selected) => selected !== id));
-}
+/** Filter of the workstation flyout: matches the workstation code. */
+const workstationFilter = useMultiselectFilter(workstationChoices);
+/** Text of the closed workstation field; empty shows the placeholder of the field. */
+const workstationsDisplay = computed(() =>
+  selectedWorkstations.value.map((id) => workstationChoices.value.find((choice) => choice.value === id)?.name ?? id).join(', '),
+);
 const workstationFailures = ref<WorkstationSaveFailure[]>([]);
 const workstationFailureText = computed(() =>
   workstationFailures.value.length === 0 ? '' : translate('WORKSTATION_CODE_SAVE_FAILED').replace('%workstations%', workstationFailures.value.map((failure) => `${failure.Code} (${failure.Reason})`).join(', ')),
@@ -305,9 +318,10 @@ async function save() {
     return;
   }
 
-  // The code is saved; now add it to the picked workstations (the workstation holds the assignment, same request as its own form).
+  // The code is saved; now add it to the newly picked workstations and take it off the unpicked ones
+  // (the workstation holds the assignment, same request as its own form).
   const savedId = isNew.value ? response.ErrorCode?.ErrorCodeId : codeId.value;
-  const failures = workstationSectionVisible.value && canEditWorkstations.value && savedId !== undefined && addedWorkstationIds.value.length > 0 ? await addCodeToPicked(savedId) : [];
+  const failures = workstationSectionVisible.value && canEditWorkstations.value && savedId !== undefined && workstationsChanged.value ? await saveWorkstations(savedId) : [];
   busy.value = false;
 
   if (failures.length === 0) {

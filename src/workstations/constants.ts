@@ -36,7 +36,7 @@ export const WORKSTATION_COMPONENT = {
   WINDOW: '45e3c251-4f13-4246-86e7-7472481451a7',
 } as const;
 
-/** Adaptive window of the Settings window and of the form in the mode (07 §1). */
+/** Adaptive window of the Settings window and of the form on the map (07 §1). */
 export const WORKSTATION_ADAPTIVE_WINDOW = 'b950a841-0a8a-49c0-9524-6d2f88efb66b';
 
 export const WORKSTATION_MARKER_LAYER_ID = '6c3043e3-f8aa-4a12-8a2f-27c58a50ccf8';
@@ -44,8 +44,11 @@ export const WORKSTATION_MARKER_LAYER_ID = '6c3043e3-f8aa-4a12-8a2f-27c58a50ccf8
 /** Marker of the point picked for the open form, not saved yet (new workstation or changed position); not clickable. */
 export const WORKSTATION_PENDING_MARKER_ID = 'workstation-pending-position';
 
-/** Colour of the stored workstation markers. */
-export const WORKSTATION_MARKER_COLOR = '#00897B';
+/**
+ * Colour of the stored workstation markers: branding colour of the host (`--button-brand`, WebApplication
+ * flexcontrol.css). A CSS value — MarkerLayer of the Visualization binds it via `style`, so `var()` resolves.
+ */
+export const WORKSTATION_MARKER_COLOR = 'var(--button-brand, #83bb26)';
 
 /** Colour of the pending marker (differs from the colour of the stored markers). */
 export const WORKSTATION_PENDING_MARKER_COLOR = '#D32F2F';
@@ -53,49 +56,22 @@ export const WORKSTATION_PENDING_MARKER_COLOR = '#D32F2F';
 /** Menu key of the Visualization page (`LocationOverview`), target of `EVENT_PAGE_SWITCH` from Settings. */
 export const WORKSTATION_VISUALIZATION_PAGE_KEY = 'MENU_LOCATION_OVERVIEW';
 
-/* ---- View mode "Workstation" (07 §1, §5.6; registered by vis-emt through `FacilityViewerConfigStore.addViewMode`) ---- */
-
-/** `ViewMode.name`, `MarkerLayer.viewMode`, `PlacementRequest.viewMode`, URL query `viewMode`; also the translation key of the mode name. */
-export const WORKSTATION_VIEW_MODE = 'WORKSTATION_VIEW_MODE';
-
-/** `ViewMode.subModes[0].name`, URL query `subMode`. */
-export const WORKSTATION_VIEW_SUBMODE = 'WORKSTATION_VIEW_SUBMODE';
-
-/** Mode and sub-mode icon (shell icon font, 07 §5.6). */
-export const WORKSTATION_VIEW_MODE_ICON = 'icon-location_ico';
-
-/** Same as Standard (Bosch status, 05 F9): the status subscription does not change when entering/leaving the mode. */
-export const WORKSTATION_VIEW_MODE_REQUESTED_MODULE_IDS: readonly string[] = ['4b7c6554-fa36-4225-8555-80f355ec38fc'];
-
-/** Neutral status class of the sub-mode (Q-27, precedent Instructions); fallback '' if spike S-4a (b) shows it is not neutral. */
-export const WORKSTATION_VIEW_MODE_STATUS_CLASS = 'maintenance-0';
+/* ---- Map mode of the workstations (07 §5.6; since 2026-12-11 no own view mode: the workstations live in Standard) ---- */
 
 /**
- * Action buttons of the mode (07 §5.6); `name` and the optional `title` are translation keys. Icon = the monitor
- * glyph of the markers. `showInViewModeMenu`: also shown in the header of the view mode menu (Visualization).
- * A position is required for every workstation: it is picked right when the workstation is added.
+ * Standard mode of the shell (`STATUS_MODE.DEFAULT`): `MarkerLayer.viewMode` and `PlacementRequest.viewMode`
+ * (Visualization draws the markers and runs the placement step only in this mode), target of `CHANGE_MODE` when
+ * Settings opens the map while another mode is shown.
  */
-export const WORKSTATION_ACTION_BUTTONS = {
-  ADD: { name: 'WORKSTATION_MODE_ADD', icon: 'icon-monitor', title: 'WORKSTATION_MODE_ADD', showInViewModeMenu: true },
-} as const;
+export const WORKSTATION_MAP_VIEW_MODE = 'DEFAULT';
 
-/** Standard mode of the shell (`STATUS_MODE.DEFAULT`), target of `CHANGE_MODE` when the conditions are lost (05 ADR-012 (7)). */
-export const WORKSTATION_DEFAULT_VIEW_MODE = 'DEFAULT';
-
-/** Translation keys sent with the marker layer (07 §5.1 `label`, `hints`, `notice`). */
-export const WORKSTATION_MARKER_LAYER_KEYS = {
-  /** `label`: the mode name. */
-  LABEL: 'WORKSTATION_VIEW_MODE',
-  /** `hints.zoomIn`: shown in the mode at zoom 7/6/5 (A-45). */
-  ZOOM_HINT: 'WORKSTATION_MODE_ZOOM_HINT',
-  /** `notice`: workstation data unavailable (NFR-06). */
-  DATA_UNAVAILABLE: 'WORKSTATION_DATA_UNAVAILABLE',
-} as const;
+/** Translation key of the marker layer `label` and of the title of the notices (the feature name). */
+export const WORKSTATION_MARKER_LAYER_LABEL = 'WORKSTATION_VIEW_MODE';
 
 /** Store changes are sent as one SET after this delay (07 §5.1 "gộp 250 ms", NFR-03). */
 export const WORKSTATION_MARKER_COALESCE_MS = 250;
 
-/* ---- Placement step inside the mode (07 §5.4, v0.7) ---- */
+/* ---- Placement step on the map, in Standard (07 §5.4) ---- */
 
 /** `providerId` of every `VISUALIZATION_PLACEMENT_START` sent by vis-emt (07 §1). */
 export const WORKSTATION_PLACEMENT_PROVIDER_ID = 'emt.workstation';
@@ -136,7 +112,7 @@ export const MARKER_LAYER_EVENTS = {
   REQUEST: 'VISUALIZATION_MARKER_LAYER_REQUEST',
   SET: 'VISUALIZATION_MARKER_LAYER_SET',
   REMOVE: 'VISUALIZATION_MARKER_LAYER_REMOVE',
-  /** V → P `{ layerId, markerId }`, only for interactive layers in their view mode (07 §5.1, v0.7). */
+  /** V → P `{ layerId, markerId }`, only for interactive layers (the workstation layer is not interactive: not used). */
   MARKER_CLICKED: 'VISUALIZATION_MARKER_CLICKED',
   HALL_CATALOG_REQUEST: 'VISUALIZATION_HALL_CATALOG_REQUEST',
   HALL_CATALOG: 'VISUALIZATION_HALL_CATALOG',
@@ -182,3 +158,29 @@ export const WORKSTATION_LIMITS = {
 
 /** Request timeout in milliseconds; a request without answer resolves as Reason Unavailable. */
 export const WORKSTATION_REQUEST_TIMEOUT_MS = 15000;
+
+/**
+ * The account of a workstation (FEATURE-2026-006): created in UserManager when the workstation is created, and granted the EMT
+ * permission Report-Errors. Values of MOD/user-manager `UserManager/Constants.cs` and of the EMT permissions.json; the window sends
+ * the messages of UserManager itself (the EMT backend cannot reach another module through FES).
+ */
+export const WORKSTATION_ACCOUNT = {
+  /** Message ID of UserManager (`USER_MANAGER_ID`). */
+  USER_MANAGER_MESSAGE_ID: 'f8eb4881-921f-4899-b30f-4df65ebcca93',
+  /** A login with no name: the account of a workstation is not a person. */
+  ACCOUNT_TYPE: 'UserLoginOnly',
+  /** Module and scope of the EMT permissions (not the scope of the workstation permissions). */
+  EMT_MODULE_ID: '33d46b35-cf3a-4ab4-aa07-d3f58cfe5d7f',
+  EMT_SCOPE_ID: 'b3c5933c-a4c0-4bdc-ba61-518f6041a89b',
+  REPORTER_PERMISSION: 'Report-Errors',
+  /** UserManager answers funcAddUser only when the account was created; no answer in this time = refused or not running. */
+  CREATE_TIMEOUT_MS: 10000,
+  /** The EMT backend may not have read the new user from ILP yet: the assignment is sent again this often, after this pause. */
+  ASSIGN_ATTEMPTS: 5,
+  ASSIGN_RETRY_MS: 600,
+  /**
+   * Password of every new workstation account (login = code of the workstation). Fixed on purpose (decision of 2026-12-11); change it
+   * here. The password of an account is changed in UserManager.
+   */
+  DEFAULT_PASSWORD: '123456',
+} as const;

@@ -9,10 +9,9 @@ import type { WorkstationSummary } from './types';
 
 /**
  * The "Workstation" section of the error code window: which workstations use the code (read from the
- * workstation snapshot, whose summaries carry their ErrorCodeIds) and adding the code to more of them.
- * The workstation stays the only place that stores the assignment: adding a code means saving the workstation
- * with the code in its list (same request as the workstation form, so the history and the report filter follow).
- * Removing a code from a workstation is not offered here — that stays in the workstation form.
+ * workstation snapshot, whose summaries carry their ErrorCodeIds), adding the code to more of them and taking it off.
+ * The workstation stays the only place that stores the assignment: a change means saving the workstation with the code
+ * added to or removed from its list (same request as the workstation form, so the history and the report filter follow).
  */
 export interface WorkstationChoice {
   value: string;
@@ -73,18 +72,23 @@ export function useErrorCodeWorkstations(errorCodeId: Ref<string>, inactiveSuffi
 
   /** What save would add: picked, not yet assigned. */
   const addedIds = computed(() => selected.value.filter((id) => !assignedIds.value.includes(id)));
+  /** What save would take off: assigned, no longer picked. */
+  const removedIds = computed(() => assignedIds.value.filter((id) => !selected.value.includes(id)));
+  const hasChanges = computed(() => addedIds.value.length > 0 || removedIds.value.length > 0);
 
-  /** Add only: a workstation that already uses the code stays selected. */
   function setSelected(value: unknown) {
-    const picked = Array.isArray(value) ? value.map((id) => String(id)) : [];
-    selected.value = [...new Set([...assignedIds.value, ...picked])];
+    selected.value = Array.isArray(value) ? [...new Set(value.map((id) => String(id)))] : [];
     dirty.value = true;
   }
 
-  /** Adds the code to every picked workstation, one by one; returns the ones that could not be saved. */
-  async function addCodeToPicked(codeId: string): Promise<WorkstationSaveFailure[]> {
+  /**
+   * Adds the code to every newly picked workstation and takes it off every unpicked one, one by one;
+   * returns the ones that could not be saved.
+   */
+  async function saveWorkstations(codeId: string): Promise<WorkstationSaveFailure[]> {
     const failures: WorkstationSaveFailure[] = [];
-    for (const id of addedIds.value) {
+    const changes = [...addedIds.value.map((id) => ({ id, add: true })), ...removedIds.value.map((id) => ({ id, add: false }))];
+    for (const { id, add } of changes) {
       const code = workstations.value.find((ws) => ws.Id === id)?.Code ?? id;
       // the current version and list come from the backend, not from the snapshot, so nothing saved in between is overwritten
       const current = await sendWorkstationRequest<IFuncResponseGetWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcGetWorkstation: '' }, id);
@@ -93,7 +97,8 @@ export function useErrorCodeWorkstations(errorCodeId: Ref<string>, inactiveSuffi
         continue;
       }
       const detail = current.Workstation;
-      if (detail.ErrorCodeIds.includes(codeId)) {
+      // already as wanted (changed in between by someone else): nothing to save
+      if (detail.ErrorCodeIds.includes(codeId) === add) {
         continue;
       }
       const response = await sendWorkstationRequest<IFuncResponseUpdateWorkstation>(
@@ -106,8 +111,10 @@ export function useErrorCodeWorkstations(errorCodeId: Ref<string>, inactiveSuffi
           Active: detail.Active,
           Position: detail.Position ?? null,
           Description: detail.Description ?? '',
-          ErrorCodeIds: [...detail.ErrorCodeIds, codeId],
+          ErrorCodeIds: add ? [...detail.ErrorCodeIds, codeId] : detail.ErrorCodeIds.filter((existing) => existing !== codeId),
           CurrentUserId: detail.CurrentUserId ?? null,
+          // the stored location goes back unchanged (also an id that left the GroupManager catalog), so this save does not clear it
+          LocationId: detail.LocationId ?? null,
         },
         newWorkstationToken(),
       );
@@ -122,5 +129,5 @@ export function useErrorCodeWorkstations(errorCodeId: Ref<string>, inactiveSuffi
     return failures;
   }
 
-  return { visible, canEdit, choices, selected, addedIds, setSelected, addCodeToPicked };
+  return { visible, canEdit, choices, selected, hasChanges, setSelected, saveWorkstations };
 }

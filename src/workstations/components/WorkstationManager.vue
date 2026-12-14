@@ -34,6 +34,10 @@
         <span v-else>{{ row.HallFloor || '-' }}</span>
       </template>
 
+      <template #cell-Location="{ row }">
+        <span>{{ row.Location || '-' }}</span>
+      </template>
+
       <template #cell-Active="{ row }">
         <span>{{ row.Active === 'true' ? translate('WORKSTATION_YES') : translate('WORKSTATION_NO') }}</span>
       </template>
@@ -99,6 +103,8 @@ const rows = computed<FlexTableRow[]>(() =>
   getWorkstations.value.map((ws) => ({
     Id: ws.Id,
     Code: ws.Code,
+    // name of the GroupManager location, resolved by the backend; '' when none or no longer resolvable
+    Location: ws.LocationName ?? '',
     HallFloor: formatLocation(ws.HallLabel, ws.FloorLabel),
     Active: String(ws.Active),
     // BR-12: a placed workstation whose position does not fit the current build
@@ -108,6 +114,7 @@ const rows = computed<FlexTableRow[]>(() =>
 
 const columns = computed<FlexTableColumn[]>(() => [
   { key: 'Code', label: translate('WORKSTATION_COL_CODE'), sortable: true },
+  { key: 'Location', label: translate('WORKSTATION_LOCATION'), sortable: true, filterable: true },
   // Sorted and filtered by the "Hall / floor" text: a list filter of FlexTable matches the value of the column itself.
   { key: 'HallFloor', label: translate('WORKSTATION_COL_HALL_FLOOR'), sortable: true, filterable: true },
   {
@@ -136,7 +143,7 @@ function rowActions(): FlexTableRowAction[] {
   return actions;
 }
 
-/** "Create": the position is picked on the map, so go to Visualization, Workstation mode, "Add workstation" started. */
+/** "Create": the position is picked on the map, so go to Visualization (Standard) and start picking the point of the new workstation. */
 function newWorkstation() {
   openWorkstationModeOnMap({ startAdd: true });
 }
@@ -157,8 +164,8 @@ function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
 
 /*
  * Hall catalog for the "invalid position" warning of the table (BR-12): asked for each time the page is shown
- * (07 §5.2: only here and when entering the mode, not at plugin start; Visualization keeps no cache for us).
- * Positions are set in the Workstation mode only (v0.7).
+ * (07 §5.2: only here and when the map shows Standard, not at plugin start; Visualization keeps no cache for us).
+ * Positions are set on the map only ("Create" / "Open in Visualization").
  */
 onMounted(requestHallCatalog);
 onActivated(requestHallCatalog);

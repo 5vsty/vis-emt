@@ -20,7 +20,7 @@ export { withWorkstationMessages } from './messageHandler';
 
 /**
  * Workstations (FEATURE-2026-002) inside the EMT plugin. Runs only when the EMT module config has
- * `Workstation.Enabled: true` (FR-14); otherwise nothing is registered (no menu, no view mode, no markers) and EMT
+ * `Workstation.Enabled: true` (FR-14); otherwise nothing is registered (no menu, no markers) and EMT
  * behaves as before.
  * Returns true when the feature was registered.
  */
@@ -76,8 +76,8 @@ export function registerWorkstations(config: WorkstationModuleConfig | undefined
     // Provider first: it must watch the store before the session's first snapshot arrives.
     startMarkerProvider();
     startWorkstationSession();
-    // View mode "Workstation" (05 ADR-012): remembers the URL's viewMode now, registers once the map context allows it.
-    startWorkstationModeController(typeof window === 'undefined' ? '' : window.location.search);
+    // Workstations on the map in Standard (no own view mode); create / change start in Settings.
+    startWorkstationModeController();
     return true;
   } catch (error) {
     // A failure here must not take the EMT error management down with it.

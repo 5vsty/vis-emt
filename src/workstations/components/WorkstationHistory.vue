@@ -42,10 +42,13 @@ const translate = useTranslate();
 const FIELD_LABELS: Record<string, string> = {
   Name: 'WORKSTATION_NAME',
   Active: 'WORKSTATION_COL_ACTIVE',
-  Position: 'WORKSTATION_LOCATION',
+  // the drawing position (hall / floor); LocationId is the location of the GroupManager catalog (values = names)
+  Position: 'WORKSTATION_COL_HALL_FLOOR',
+  LocationId: 'WORKSTATION_LOCATION',
   Description: 'WORKSTATION_DESCRIPTION',
   ErrorCodes: 'WORKSTATION_ERROR_CODES',
-  CurrentUser: 'WORKSTATION_CURRENT_USER',
+  // FEATURE-2026-006: the user of a workstation is its account
+  CurrentUser: 'WORKSTATION_ACCOUNT',
 };
 
 function fieldLabel(fieldName: string): string {
@@ -57,7 +60,7 @@ const VALUE_KEYS = ['WORKSTATION_ERROR_CODE_REMOVED', 'WORKSTATION_UNKNOWN_USER'
 
 function displayValue(fieldName: string, value: string | null): string {
   if (value === null || value === '') {
-    return fieldName === 'CurrentUser' ? translate('WORKSTATION_NO_USER') : '-';
+    return fieldName === 'CurrentUser' ? translate('WORKSTATION_NO_ACCOUNT') : '-';
   }
   if (fieldName === 'Active') {
     return translate(value === 'True' ? 'WORKSTATION_ACTIVE' : 'WORKSTATION_INACTIVE');

@@ -2,30 +2,28 @@ import { readonly, ref } from 'vue';
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { failedResponse } from '@fsdev/overlay';
-import { MAP_CONTEXT_EVENTS, WORKSTATION_ACTION_BUTTONS, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY, WORKSTATION_VIEW_MODE } from '../constants';
+import { MAP_CONTEXT_EVENTS, WORKSTATION_MARKER_LAYER_LABEL, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
 import { closeWorkstationWindows, emitChangeMode, openWorkstationWindow, requestHallCatalog, requestMapContext, requestMapFocus, switchToVisualizationPage } from '../hostEvents';
-import { onMarkerClicked, setMarkerMode } from '../markerProvider';
+import { setMarkerMode } from '../markerProvider';
 import { beginPlacement, cancelPlacement, getActivePlacementSessionId, newPlacementId } from '../placement/placementClient';
 import { fromPickedPosition } from '../position';
 import { hasWorkstationPermission } from '../useWorkstationPermission';
 import { initialWorkstationModeState, reduceWorkstationMode, type ModePermissions, type WorkstationModeEffect, type WorkstationModeEvent, type WorkstationModeState } from './workstationModeState';
-import { applyActionButtons, buildActionButtons, buildWorkstationViewMode, readRouteViewMode, registerWorkstationViewMode, type WorkstationViewMode } from './workstationViewMode';
 import type { IFuncWorkstationChanged } from '../messages';
 import type { SnapshotState } from '../store';
 import type { MapContext, WorkstationPosition, WorkstationSummary } from '../types';
 
 /**
- * Wires the Workstation mode (05 ADR-012, ADR-014, ADR-015) to the eventbus, the store and the shell: map
- * context (07 §5.3), view mode registration and action buttons (§5.6), marker clicks (§5.1), placement step
- * (§5.4), form = adaptive window (§5.7). The rules are in the pure `workstationModeState.ts`.
- * A failure here is logged and must not take EMT down.
+ * Wires the workstations on the map (05 ADR-014, ADR-015) to the eventbus, the store and the shell: map context
+ * (07 §5.3), markers in Standard (§5.1), placement step (§5.4), form = adaptive window (§5.7). No own view mode,
+ * no button on the map, markers not clickable: creating and changing start in Settings > Workstations. The rules
+ * are in the pure `workstationModeState.ts`. A failure here is logged and must not take EMT down.
  */
 
 const LOG_PREFIX = '[Emt][Workstations][ViewMode]';
 
 let started = false;
-let state: WorkstationModeState = initialWorkstationModeState(null);
-let registeredViewMode: WorkstationViewMode | undefined;
+let state: WorkstationModeState = initialWorkstationModeState();
 let processing = false;
 const queue: WorkstationModeEvent[] = [];
 /** Reactive copy of `state.picking !== null` for the form. */
@@ -89,12 +87,6 @@ function dispatch(event: WorkstationModeEvent) {
   }
 }
 
-function onActionButton(name: string) {
-  if (name === WORKSTATION_ACTION_BUTTONS.ADD.name) {
-    dispatch({ type: 'addClicked', sessionId: newPlacementId() });
-  }
-}
-
 /** Existing workstation without a banner label (update on the map): the code from the store. */
 function resolveSubject(subject: { id: string | null; label: string }): { id: string | null; label: string } {
   if (subject.id === null || subject.label !== '') {
@@ -119,7 +111,7 @@ function startPicking(effect: Extract<WorkstationModeEffect, { type: 'startPicki
   }
 }
 
-/** The open form of the mode listens for the points clicked on the map. */
+/** The open form on the map listens for the points clicked on the map. */
 type FormPositionListener = (position: WorkstationPosition) => void;
 let formPositionListener: FormPositionListener | null = null;
 
@@ -134,15 +126,8 @@ export function onFormPositionPicked(listener: FormPositionListener): () => void
 
 function runEffect(effect: WorkstationModeEffect) {
   switch (effect.type) {
-    case 'register':
-      registeredViewMode = registerWorkstationViewMode(buildWorkstationViewMode({ getContext: () => state.ctx, canRead: () => state.permissions.read }));
-      console.info(`${LOG_PREFIX} view mode ${WORKSTATION_VIEW_MODE} registered`);
-      break;
     case 'changeMode':
       emitChangeMode(effect.mode);
-      break;
-    case 'syncActionButtons':
-      applyActionButtons(registeredViewMode, buildActionButtons(effect.buttons, onActionButton));
       break;
     case 'markerMode':
       setMarkerMode(effect.inMode);
@@ -180,7 +165,7 @@ function runEffect(effect: WorkstationModeEffect) {
       break;
     }
     case 'notify':
-      failedResponse('WORKSTATION_VIEW_MODE', effect.key);
+      failedResponse(WORKSTATION_MARKER_LAYER_LABEL, effect.key);
       break;
   }
 }
@@ -196,10 +181,10 @@ export function changePosition(workstationId: string) {
 }
 
 /**
- * Settings "Open in Visualization": closes the window, switches to the Visualization page and enters the
- * Workstation mode as soon as the map is active (`CHANGE_MODE`, once). `startAdd` (Settings "Create"): then
- * starts "Add workstation" right away. `editWorkstationId` (window of an existing workstation): then opens its
- * form on the map, as a click on its marker would.
+ * Settings "Open in Visualization": closes the window, switches to the Visualization page and, when another mode
+ * is shown, goes back to Standard as soon as the map is active (`CHANGE_MODE`, once). `startAdd` (Settings
+ * "Create"): then starts the placement step of a new workstation right away. `editWorkstationId` (window of an
+ * existing workstation): then opens its form on the map with its position in view.
  */
 export function openWorkstationModeOnMap(options: { startAdd?: boolean; editWorkstationId?: string } = {}) {
   dispatch({ type: 'enterModeRequested', addSessionId: options.startAdd === true ? newPlacementId() : undefined, editWorkstationId: options.editWorkstationId });
@@ -210,17 +195,14 @@ export function openWorkstationModeOnMap(options: { startAdd?: boolean; editWork
 /* ---------------- start-up ---------------- */
 
 /**
- * Starts the mode controller once (from `registerWorkstations`, i.e. only with `Workstation.Enabled`). `search`
- * is the URL query at plugin start: its `viewMode` is applied again right after the registration (ADR-012 (6)).
+ * Starts the mode controller once (from `registerWorkstations`, i.e. only with `Workstation.Enabled`).
  */
-export function startWorkstationModeController(search: string) {
+export function startWorkstationModeController() {
   if (started) {
     return;
   }
   started = true;
-  state = initialWorkstationModeState(readRouteViewMode(search), readPermissions(), isDataAvailable());
-
-  onMarkerClicked((workstationId) => dispatch({ type: 'markerClicked', workstationId }));
+  state = initialWorkstationModeState(readPermissions(), isDataAvailable());
 
   getEventBus().on(MAP_CONTEXT_EVENTS.CONTEXT, ((payload: unknown) => {
     const ctx = toMapContext(payload);

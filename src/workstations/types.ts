@@ -33,6 +33,10 @@ export interface WorkstationSummary {
   FloorLabel: string;
   /** Ids of the catalog error codes used at the workstation; absent from a backend that does not send them yet. */
   ErrorCodeIds?: string[];
+  /** Location of the GroupManager catalog (as in DeviceManager); null = none. Not related to the drawing position. */
+  LocationId?: string | null;
+  /** Looked up by the backend when read; '' when none or no longer resolvable (the id is kept). */
+  LocationName?: string;
   Version: number;
 }
 
@@ -123,7 +127,7 @@ export interface MarkerClickedPayload {
 export interface MapContext {
   /** LocationOverview is active (false when deactivated/unmounted). */
   active: boolean;
-  /** Current statusMode, e.g. 'DEFAULT', 'RISK_MODE', 'SELECT_ORTS', 'WORKSTATION_VIEW_MODE'. */
+  /** Current statusMode, e.g. 'DEFAULT' (Standard), 'RISK_MODE', 'SELECT_ORTS'. */
   statusMode: string;
   /** A supported hall drawing exists. */
   available: boolean;
@@ -154,7 +158,7 @@ export interface HallCatalog {
   halls: HallCatalogHall[];
 }
 
-/* ---- Placement step inside the mode (07 §5.4, v0.7) ---- */
+/* ---- Placement step on the map, in Standard (07 §5.4) ---- */
 
 /** Position the session starts from, only shown as indicator (A-33). */
 export interface PlacementCurrent {
@@ -178,7 +182,7 @@ export interface PlacementRequest {
   sessionId: string;
   /** `WORKSTATION_PLACEMENT_PROVIDER_ID`. */
   providerId: string;
-  /** `WORKSTATION_VIEW_MODE`; V rejects with 'wrongMode' when its statusMode differs. */
+  /** `WORKSTATION_MAP_VIEW_MODE` (Standard); V rejects with 'wrongMode' when its statusMode differs. */
   viewMode: string;
   entry: PlacementEntry;
   /** label: text or translation key (V calls `$translate`). id null = new workstation. */
@@ -225,7 +229,7 @@ export interface PlacementEndedPayload {
 
 /* ---- Browser state of vis-emt (07 §8, not a cross-module contract) ---- */
 
-/** Where the window is shown: Settings > Workstations, or as form on the map in the mode (07 §5.7 `context`). */
+/** Where the window is shown: Settings > Workstations, or as form on the map (07 §5.7 `context`). */
 export type WorkstationWindowContext = 'settings' | 'map';
 
 /** One error code of the catalog as offered in the window (funcGetWorkstationOptions). */
@@ -242,6 +246,12 @@ export interface WorkstationUserOption {
   DisplayName: string;
 }
 
+/** One location of the GroupManager catalog as offered in the window (funcGetWorkstationOptions), as in DeviceManager. */
+export interface WorkstationLocationOption {
+  LocationId: string;
+  Name: string;
+}
+
 /** The window's form fields (07 §8 `form`). */
 export interface WorkstationFormState {
   Code: string;
@@ -250,6 +260,8 @@ export interface WorkstationFormState {
   ErrorCodeIds: string[];
   /** '' = nobody. */
   CurrentUserId: string;
+  /** null = no location. A stored id that is no longer in the catalog is kept as it is. */
+  LocationId: string | null;
   Position: WorkstationPosition | null;
   Description: string;
 }

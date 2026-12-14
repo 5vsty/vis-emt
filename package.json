@@ -21,7 +21,7 @@
     "@fsdev/checkbox": "1.0.1-checkbox-ai-component.1",
     "@fsdev/emptystate": "1.0.1-emptystate-ai-component.1",
     "@fsdev/eventbus": "3.0.0",
-    "@fsdev/input": "2.0.1-input-ai-component.1",
+    "@fsdev/input": "2.0.1-input-ai-component.2",
     "@fsdev/label": "2.0.1-label-ai-component.0",
     "@fsdev/overlay": "1.1.1-overlay-ai-component.1",
     "@fsdev/pluginapi": "2.1.0",

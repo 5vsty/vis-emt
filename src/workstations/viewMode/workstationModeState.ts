@@ -1,23 +1,19 @@
-import { WORKSTATION_DEFAULT_VIEW_MODE, WORKSTATION_NEW_SUBJECT_KEY, WORKSTATION_VIEW_MODE } from '../constants';
+import { WORKSTATION_MAP_VIEW_MODE, WORKSTATION_NEW_SUBJECT_KEY } from '../constants';
 import type { MapContext, PlacementClientEndReason, PlacementEntry, PlacementRejectReason, WorkstationPosition } from '../types';
 
 /**
- * Pure state of the Workstation mode on the provider side (07 §8 `WorkstationModeState`, 05 ADR-012, ADR-014,
- * ADR-015, RV-09 style). No store, no eventbus, no shell: `reduceWorkstationMode` takes the state and one
- * event and returns the new state plus the effects the controller carries out.
+ * Pure state of the workstations on the map, provider side (07 §8 `WorkstationModeState`, 05 ADR-014, ADR-015,
+ * RV-09 style). No store, no eventbus, no shell: `reduceWorkstationMode` takes the state and one event and returns
+ * the new state plus the effects the controller carries out.
  *
- * - Registration (ADR-012 (2)): once per page load, when Read-Workstations ∧ `MAP_CONTEXT.canChangeViewMode`
- *   (the feature switch is checked before: without `Workstation.Enabled` nothing of this runs). Right after it,
- *   the mode of the URL at plugin start is applied once with `CHANGE_MODE` (ADR-012 (6)).
- * - Conditions lost while in the mode ⇒ back to Standard with `CHANGE_MODE('DEFAULT')` (ADR-012 (7)).
- * - Entering the mode: close the right windows (object window left from Standard), markers on, catalog request.
- *   Leaving: cancel the placement step, close the form, markers off.
- * - Marker click ⇒ form; "Add workstation" ⇒ placement step ⇒ form; an open
- *   form is replaced without asking (OQ-W8). At most one form (05 F11: the controller closes before opening).
- * - The point of an existing workstation moves only after "Change position" of its form: then a click on the map
- *   moves it, until the form closes or the user cancels the step.
- * - The action button follows Read + Create, is removed during the placement step (BR-28) and while
- *   the data is unavailable (NFR-06).
+ * Since 2026-12-11 there is no own view mode "Workstation": the workstations are shown in Standard
+ * (`WORKSTATION_MAP_VIEW_MODE`), the map has no "Add workstation" button and markers cannot be clicked. Creating
+ * and changing a workstation start in Settings > Workstations; the flows themselves are unchanged:
+ * - Settings "Create" ⇒ map page in Standard ⇒ placement step ⇒ form with the picked point.
+ * - Settings "Open in Visualization" of a workstation ⇒ map page in Standard ⇒ its form, its position in view;
+ *   "Change position" of that form ⇒ every click on the map moves its point until the form closes.
+ * - Standard shown (`inMode`): markers on, catalog request. Left (other mode, map page left): cancel the placement
+ *   step, close the form, markers off.
  */
 
 export interface ModePermissions {
@@ -38,41 +34,30 @@ export interface ModePicking {
   repositionFormId: number | null;
 }
 
-export interface ActionButtonFlags {
-  add: boolean;
-}
-
 export interface WorkstationModeState {
   ctx: MapContext | null;
-  registered: boolean;
+  /** The map shows Standard on LocationOverview (active). */
   inMode: boolean;
   picking: ModePicking | null;
-  /** A form opened by the mode is open (tracked by `callbackOnClose`). */
+  /** A form opened on the map is open (tracked by `callbackOnClose`). */
   formOpen: boolean;
-  initialRouteViewMode: string | null;
-  routeReapplied: boolean;
-  /* Additions to 07 §8 (internal). */
   permissions: ModePermissions;
   /** Snapshot not 'unavailable'/'forbidden'. */
   dataAvailable: boolean;
-  /** Id of the last form opened by the mode; a `callbackOnClose` of an older one is ignored. */
+  /** Id of the last form opened on the map; a `callbackOnClose` of an older one is ignored. */
   formId: number;
   /** R-W4 fallback: the map page was left with a form open ⇒ close the right windows again when it comes back. */
   closeOnReturn: boolean;
-  /** `CHANGE_MODE('DEFAULT')` was sent for the current stay in the mode. */
-  defaultRequested: boolean;
-  /** Action buttons last applied to the registered view mode. */
-  buttons: ActionButtonFlags;
-  /** Settings asked to open the map in the Workstation mode: `CHANGE_MODE` once LocationOverview is active. */
+  /** Settings asked to open the map: `CHANGE_MODE` to Standard once LocationOverview is active (when another mode is shown). */
   enterModeOnActive: boolean;
   /**
-   * Settings "Create": start "Add workstation" as soon as the map is in the Workstation mode (`sessionId` of that
-   * step). `changeSent`: `CHANGE_MODE` was sent for it; dropped when the map page is left or another mode is shown.
+   * Settings "Create": start the placement step of a new workstation as soon as the map shows Standard (`sessionId`
+   * of that step). `changeSent`: `CHANGE_MODE` was sent for it; dropped when the map page is left or another mode is shown.
    */
   addOnEnter: { sessionId: string; changeSent: boolean } | null;
   /**
-   * Settings "Open in Visualization" of an existing workstation: open its form (as a marker click) as soon as the map
-   * is in the Workstation mode. Same life cycle as `addOnEnter`.
+   * Settings "Open in Visualization" of an existing workstation: open its form as soon as the map shows Standard.
+   * Same life cycle as `addOnEnter`.
    */
   editOnEnter: { workstationId: string; changeSent: boolean } | null;
 }
@@ -81,25 +66,21 @@ export type WorkstationModeEvent =
   | { type: 'mapContext'; ctx: MapContext }
   | { type: 'permissions'; permissions: ModePermissions }
   | { type: 'dataAvailability'; available: boolean }
-  | { type: 'markerClicked'; workstationId: string }
   /** "Change position" in the open form of an existing workstation; `sessionId`: for the placement step. */
   | { type: 'changePositionClicked'; workstationId: string; sessionId: string }
-  | { type: 'addClicked'; sessionId: string }
   /** `nextSessionId`: fresh id for a step that may start right after this one (reposition of a new workstation). */
   | { type: 'pickingEnded'; sessionId: string; reason: PlacementClientEndReason; rejectReason: PlacementRejectReason | null; position: WorkstationPosition | null; nextSessionId: string }
   | { type: 'formClosed'; formId: number }
   /**
    * Settings: "Open in Visualization" / "Create" (the page switch itself is done by the controller). `addSessionId`: also start
-   * "Add workstation"; `editWorkstationId`: also open the form of that workstation.
+   * the placement step of a new workstation; `editWorkstationId`: also open the form of that workstation.
    */
   | { type: 'enterModeRequested'; addSessionId?: string; editWorkstationId?: string }
   /** Push `Deleted` (BR-31 (c), AC-95 (ii)). */
   | { type: 'subjectDeleted'; workstationId: string };
 
 export type WorkstationModeEffect =
-  | { type: 'register' }
   | { type: 'changeMode'; mode: string }
-  | { type: 'syncActionButtons'; buttons: ActionButtonFlags }
   | { type: 'markerMode'; inMode: boolean }
   | { type: 'closeWindows' }
   | { type: 'requestCatalog' }
@@ -118,36 +99,25 @@ export interface WorkstationModeResult {
   effects: WorkstationModeEffect[];
 }
 
-export function initialWorkstationModeState(initialRouteViewMode: string | null, permissions: ModePermissions = { read: false, create: false, edit: false }, dataAvailable = true): WorkstationModeState {
+export function initialWorkstationModeState(permissions: ModePermissions = { read: false, create: false, edit: false }, dataAvailable = true): WorkstationModeState {
   return {
     ctx: null,
-    registered: false,
     inMode: false,
     picking: null,
     formOpen: false,
-    initialRouteViewMode,
-    routeReapplied: false,
     permissions,
     dataAvailable,
     formId: 0,
     closeOnReturn: false,
-    defaultRequested: false,
-    buttons: { add: false },
     enterModeOnActive: false,
     addOnEnter: null,
     editOnEnter: null,
   };
 }
 
-/** Map context ⇒ "the user sees the Workstation mode on LocationOverview" (07 §5.1 "Quy tắc P"). */
+/** Map context ⇒ "the user sees Standard on LocationOverview" (07 §5.1 "Quy tắc P"). */
 export function isInWorkstationMode(ctx: MapContext | null): boolean {
-  return ctx !== null && ctx.active === true && ctx.statusMode === WORKSTATION_VIEW_MODE;
-}
-
-/** Action buttons for the state (07 §5.6 table). */
-export function computeActionButtons(state: Pick<WorkstationModeState, 'registered' | 'permissions' | 'picking' | 'dataAvailable'>): ActionButtonFlags {
-  const base = state.registered && state.permissions.read && state.picking === null && state.dataAvailable;
-  return { add: base && state.permissions.create };
+  return ctx !== null && ctx.active === true && ctx.statusMode === WORKSTATION_MAP_VIEW_MODE;
 }
 
 /** Notice after a placement step that did not end with a point (null: nothing to say). */
@@ -188,62 +158,42 @@ function openForm(state: WorkstationModeState, effects: WorkstationModeEffect[],
   return { ...state, formId, formOpen: true };
 }
 
-/** Registration, URL mode, lost conditions and action buttons, after every change. */
+/** Requests from Settings, after every change. */
 function settle(state: WorkstationModeState, effects: WorkstationModeEffect[]): WorkstationModeState {
   let next = state;
   const ctx = next.ctx;
-  if (!next.registered && next.permissions.read && ctx !== null && ctx.canChangeViewMode === true) {
-    effects.push({ type: 'register' });
-    next = { ...next, registered: true };
-    if (!next.routeReapplied) {
-      next = { ...next, routeReapplied: true };
-      if (next.initialRouteViewMode === WORKSTATION_VIEW_MODE && ctx.statusMode !== WORKSTATION_VIEW_MODE) {
-        effects.push({ type: 'changeMode', mode: WORKSTATION_VIEW_MODE });
-      }
-    }
-  }
-  if (next.enterModeOnActive && next.registered && ctx !== null && ctx.active) {
-    // Settings "Open in Visualization": once, as soon as the map page is shown (the shell checks the permission too).
+  if (next.enterModeOnActive && ctx !== null && ctx.active) {
+    // Settings opened the map: once, as soon as the map page is shown; another mode ⇒ back to Standard (the shell
+    // checks the permission too).
     next = { ...next, enterModeOnActive: false };
-    if (ctx.statusMode !== WORKSTATION_VIEW_MODE && next.permissions.read && ctx.canChangeViewMode === true) {
-      effects.push({ type: 'changeMode', mode: WORKSTATION_VIEW_MODE });
-      if (next.addOnEnter !== null) {
-        next = { ...next, addOnEnter: { ...next.addOnEnter, changeSent: true } };
+    if (ctx.statusMode !== WORKSTATION_MAP_VIEW_MODE) {
+      if (next.permissions.read && ctx.canChangeViewMode === true) {
+        effects.push({ type: 'changeMode', mode: WORKSTATION_MAP_VIEW_MODE });
+        if (next.addOnEnter !== null) {
+          next = { ...next, addOnEnter: { ...next.addOnEnter, changeSent: true } };
+        }
+        if (next.editOnEnter !== null) {
+          next = { ...next, editOnEnter: { ...next.editOnEnter, changeSent: true } };
+        }
+      } else {
+        next = { ...next, addOnEnter: null, editOnEnter: null };
       }
-      if (next.editOnEnter !== null) {
-        next = { ...next, editOnEnter: { ...next.editOnEnter, changeSent: true } };
-      }
-    } else if (ctx.statusMode !== WORKSTATION_VIEW_MODE) {
-      next = { ...next, addOnEnter: null, editOnEnter: null };
     }
   }
   if (next.addOnEnter !== null && !next.enterModeOnActive && next.inMode) {
-    // Settings "Create": the map now shows the Workstation mode ⇒ "Add workstation" (once).
+    // Settings "Create": the map now shows Standard ⇒ placement step of the new workstation (once).
     const sessionId = next.addOnEnter.sessionId;
     next = startAdd({ ...next, addOnEnter: null }, effects, sessionId);
   }
   if (next.editOnEnter !== null && !next.enterModeOnActive && next.inMode) {
-    // Settings "Open in Visualization" of a workstation: the map now shows the Workstation mode ⇒ its form and its
-    // position in view (once; the page switch keeps the pan/zoom of the map).
+    // Settings "Open in Visualization" of a workstation: the map now shows Standard ⇒ its form and its position in
+    // view (once; the page switch keeps the pan/zoom of the map).
     const workstationId = next.editOnEnter.workstationId;
     next = { ...next, editOnEnter: null };
     if (next.picking === null && next.permissions.read) {
       next = openForm(closeEverything(next, effects), effects, workstationId, null);
       effects.push({ type: 'focusWorkstation', workstationId });
     }
-  }
-  if (ctx === null || ctx.statusMode !== WORKSTATION_VIEW_MODE) {
-    if (next.defaultRequested) {
-      next = { ...next, defaultRequested: false };
-    }
-  } else if (next.registered && !next.defaultRequested && (!next.permissions.read || ctx.canChangeViewMode === false)) {
-    effects.push({ type: 'changeMode', mode: WORKSTATION_DEFAULT_VIEW_MODE });
-    next = { ...next, defaultRequested: true };
-  }
-  const buttons = computeActionButtons(next);
-  if (next.registered && buttons.add !== next.buttons.add) {
-    effects.push({ type: 'syncActionButtons', buttons });
-    next = { ...next, buttons };
   }
   return next;
 }
@@ -254,7 +204,7 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
   let next: WorkstationModeState = { ...state, ctx, inMode };
 
   if (next.addOnEnter !== null && next.addOnEnter.changeSent && (!ctx.active || (!inMode && ctx.statusMode !== state.ctx?.statusMode))) {
-    // Settings "Create" waited for the mode, but the map page was left or another mode is shown.
+    // Settings "Create" waited for Standard, but the map page was left or another mode is shown.
     next = { ...next, addOnEnter: null };
   }
   if (next.editOnEnter !== null && next.editOnEnter.changeSent && (!ctx.active || (!inMode && ctx.statusMode !== state.ctx?.statusMode))) {
@@ -264,14 +214,11 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
 
   if (ctx.active && next.closeOnReturn) {
     next = { ...next, closeOnReturn: false };
-    if (inMode === wasInMode) {
-      effects.push({ type: 'closeWindows' }); // entering the mode closes them below anyway
-    }
+    effects.push({ type: 'closeWindows' });
   }
 
   if (inMode && !wasInMode) {
-    // Object window left from Standard (precedent D-26), markers now, hall catalog (ADR-016).
-    effects.push({ type: 'closeWindows' });
+    // Markers now, hall catalog (ADR-016). Windows stay open: Standard behaves as before.
     effects.push({ type: 'markerMode', inMode: true });
     effects.push({ type: 'requestCatalog' });
   } else if (!inMode && wasInMode) {
@@ -289,7 +236,7 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
   return next;
 }
 
-/** "Add workstation": placement step for a new workstation (in the mode, no step running, Create, data available). */
+/** Placement step for a new workstation (Standard shown, no step running, Create, data available). */
 function startAdd(state: WorkstationModeState, effects: WorkstationModeEffect[], sessionId: string): WorkstationModeState {
   if (!state.inMode || state.picking !== null || !state.permissions.read || !state.permissions.create || !state.dataAvailable) {
     return state;
@@ -317,7 +264,7 @@ function startReposition(state: WorkstationModeState, effects: WorkstationModeEf
 function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationModeEvent, { type: 'pickingEnded' }>, effects: WorkstationModeEffect[]): WorkstationModeState {
   const picking = state.picking;
   if (picking === null || picking.sessionId !== event.sessionId) {
-    return state; // an old session, or one already ended by leaving the mode / deletion
+    return state; // an old session, or one already ended by leaving Standard / deletion
   }
   let next: WorkstationModeState = { ...state, picking: null };
   const confirmed = event.reason === 'confirmed' && event.position !== null;
@@ -329,7 +276,7 @@ function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationM
       next = startReposition(next, effects, event.nextSessionId, picking.workstationId);
     }
   } else if (confirmed && next.inMode) {
-    // "Add workstation": new form with the picked position (not saved yet).
+    // New workstation: form with the picked position (not saved yet).
     next = openForm(next, effects, '', event.position);
     // the user may click on the map again to move the point while the form is open
     next = startReposition(next, effects, event.nextSessionId, null);
@@ -359,23 +306,11 @@ export function reduceWorkstationMode(state: WorkstationModeState, event: Workst
       next = { ...state, dataAvailable: event.available };
       break;
 
-    case 'markerClicked':
-      if (!state.inMode || state.picking !== null || !state.permissions.read) {
-        break; // in the step a click only takes a point (V does not send MARKER_CLICKED then)
-      }
-      next = closeEverything(state, effects);
-      next = openForm(next, effects, event.workstationId, null);
-      break;
-
     case 'changePositionClicked':
       if (!state.inMode || !state.formOpen || state.picking !== null) {
         break;
       }
       next = startReposition(state, effects, event.sessionId, event.workstationId);
-      break;
-
-    case 'addClicked':
-      next = startAdd(state, effects, event.sessionId);
       break;
 
     case 'pickingEnded':

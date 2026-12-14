@@ -6,9 +6,8 @@
     <FlexEmptyState v-else-if="loadState === 'error'" variant="error" :title="translate(loadErrorKey)" message="" :retry-label="translate('WORKSTATION_RETRY')" @retry="reload" />
     <FlexEmptyState v-else-if="loadState !== 'loaded'" variant="empty" icon="icon-warning" :title="translate(loadErrorKey)" message="" />
 
-    <!-- As in the error code window: the form fills the panel, the sections scroll, the buttons stay at the bottom. -->
+    <!-- The whole form scrolls in the panel; the buttons follow the last section (not pinned to the bottom). -->
     <form v-else class="ws-form" novalidate @submit.prevent="save">
-      <div class="ws-scroll">
         <div v-if="hasNotices" class="ws-notices">
           <!-- Removed by someone else while open (EX-11, EX-42, AC-95): nothing can be saved any more. -->
           <FlexCallout v-if="removed" tone="error" icon="icon-warning">{{ $translate('WORKSTATION_NOT_AVAILABLE') }}</FlexCallout>
@@ -23,53 +22,76 @@
           <FlexCallout v-if="saveErrorKey !== ''" tone="error" icon="icon-warning">{{ $translate(saveErrorKey) }}</FlexCallout>
 
           <FlexCallout v-for="error in generalErrors" :key="error.Field + error.MessageKey" tone="error" icon="icon-warning">{{ $translate(error.MessageKey) }}</FlexCallout>
+
+          <!-- FEATURE-2026-006: a saved workstation without account (older one, or its account could not be made): create it here. -->
+          <FlexCallout v-if="showAccountNotice" :tone="accountErrorText !== '' ? 'error' : 'info'" :icon="accountErrorText !== '' ? 'icon-warning' : 'icon-info'">
+            {{ accountErrorText || $translate('WORKSTATION_ACCOUNT_MISSING') }}
+            <template #end>
+              <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_ACCOUNT_CREATE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="createAccountNow" />
+            </template>
+          </FlexCallout>
         </div>
 
-        <!-- General: code, drawing position, description and, last, active (everything but error codes, user and audit). -->
+        <!-- General: code, name, location, description, error codes, account and, last, active (everything but the history). Labels on the left, fields on the right. -->
         <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
           <!-- Edit / create: the form fields. -->
           <div v-if="editable" class="ws-fields">
             <!-- Code: never typed and hidden while creating; a new workstation gets the next number of the IdManager series WS when it is saved. -->
-            <EmtField v-if="!isNew" :id="ids.code" :label="$translate('WORKSTATION_CODE')" :error="fieldError('Code')">
+            <EmtField v-if="!isNew" :id="ids.code" inline :label="$translate('WORKSTATION_CODE')" :error="fieldError('Code')">
               <template #default="{ describedBy }">
                 <FlexInput :id="ids.code" :model-value="form.Code" :readonly="true" :invalid="fieldError('Code') !== ''" :aria-describedby="describedBy" />
               </template>
             </EmtField>
 
             <!-- Name: free text, optional. The clear button of the field is off: its name is a text of the control that exists in English only. -->
-            <EmtField :id="ids.name" :label="$translate('WORKSTATION_NAME')" :error="fieldError('Name')">
+            <EmtField :id="ids.name" inline :label="$translate('WORKSTATION_NAME')" :error="fieldError('Name')">
               <template #default="{ describedBy }">
                 <FlexInput :id="ids.name" :model-value="form.Name" :disabled="busy" :clearable="false" :invalid="fieldError('Name') !== ''" :aria-describedby="describedBy" @update:model-value="setText('Name', $event)" />
               </template>
             </EmtField>
 
             <!--
-              Drawing position, always read-only (FR-04, AC-66). Settings: "Open in Visualization" (FR-03).
-              Map (mode): "Change position", then a click on the map moves the point (ADR-015); a new workstation needs no button. No picker (RV-15).
+              Location of the GroupManager catalog, as the assignment of DeviceManager: searchable, optional, can be cleared.
+              A stored id that is no longer listed shows empty and is kept. Without the catalog the field is disabled and the id is sent back unchanged.
             -->
-            <EmtField :id="ids.location" :label="$translate('WORKSTATION_LOCATION')" :error="fieldError('Position')">
+            <EmtField :id="ids.locationId" inline :label="$translate('WORKSTATION_LOCATION')" :error="fieldError('LocationId')" :hint="locationHint">
               <template #default="{ describedBy }">
-                <FlexInput :id="ids.location" :model-value="locationValue" :readonly="true" :invalid="positionInvalid || fieldError('Position') !== ''" :aria-describedby="describedBy" />
+                <FlexInput
+                  :id="ids.locationId"
+                  type="select"
+                  :model-value="locationSelectValue"
+                  :options="locationOptions"
+                  :sort-options="false"
+                  :searchable="true"
+                  :clearable="true"
+                  :label="$translate('WORKSTATION_LOCATION')"
+                  :title="locationsUnavailable ? $translate('WORKSTATION_LOCATIONS_NOT_LOADED') : undefined"
+                  :disabled="busy || optionsState !== 'loaded' || locationsUnavailable"
+                  :invalid="fieldError('LocationId') !== ''"
+                  :aria-describedby="describedBy"
+                  @update:model-value="setLocation($event)"
+                />
               </template>
             </EmtField>
 
+            <!--
+              Drawing position: no hall / floor field in the form any more (the map shows it). Settings: "Open in Visualization" (FR-03).
+              Map (mode): "Change position", then a click on the map moves the point (ADR-015); a new workstation needs no button. No picker (RV-15).
+              A position error is shown with the general notices above.
+            -->
             <FlexCallout v-if="positionInvalid" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }}</FlexCallout>
             <FlexCallout v-if="positionUnsaved" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_UNSAVED') }}</FlexCallout>
             <template v-if="canChangePosition">
               <FlexCallout v-if="isPickingPosition" tone="info" icon="icon-info">{{ $translate('WORKSTATION_MOVE_POSITION_HINT') }}</FlexCallout>
-              <div class="ws-inline-actions">
+              <div class="ws-inline-actions ws-field-column">
                 <FlexButton type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_MOVE_POSITION')" :state="busy || isPickingPosition ? 'Disabled' : 'Default'" :handle-click="startChangePosition" />
               </div>
             </template>
-            <template v-if="isSettings">
-              <FlexCallout v-if="noDrawing" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_NO_DRAWING') }}</FlexCallout>
-              <div v-else class="ws-inline-actions">
-                <FlexButton type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
-              </div>
-            </template>
+            <!-- Settings: "Open in Visualization" sits in the footer next to Save / Cancel; without a drawing only this hint is shown. -->
+            <FlexCallout v-if="isSettings && noDrawing" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_NO_DRAWING') }}</FlexCallout>
 
             <!-- Description (FR-08). -->
-            <EmtField :id="ids.description" :label="$translate('WORKSTATION_DESCRIPTION')" :error="fieldError('Description')">
+            <EmtField :id="ids.description" inline :label="$translate('WORKSTATION_DESCRIPTION')" :error="fieldError('Description')">
               <template #default="{ describedBy }">
                 <FlexInput
                   :id="ids.description"
@@ -84,7 +106,49 @@
               </template>
             </EmtField>
 
-            <!-- Active, last field of the section. -->
+            <!--
+              Error codes of the EMT catalog used at this workstation: a select of @fsdev/input whose flyout holds a filter field and a
+              FlexMultiselectList ("Select all" on top). The closed field shows the chosen codes as text. With a filter active, only the
+              visible rows change; chosen codes that are filtered out stay chosen.
+            -->
+            <EmtField :id="ids.errorCodes" inline :label="$translate('WORKSTATION_ERROR_CODES')" :error="fieldError('ErrorCodeIds')">
+              <template #default="{ describedBy }">
+                <FlexInput
+                  :id="ids.errorCodes"
+                  type="select"
+                  :model-value="form.ErrorCodeIds"
+                  :display-value="errorCodesDisplay"
+                  :label="$translate('WORKSTATION_ERROR_CODES')"
+                  :disabled="optionsDisabled"
+                  :invalid="fieldError('ErrorCodeIds') !== ''"
+                  :aria-describedby="describedBy"
+                  @update:model-value="setErrorCodes($event)"
+                >
+                  <template #flyout="{ value, setValue }">
+                    <FlexInput type="search" size="m" :label="$translate('WORKSTATION_ERROR_CODES')" :model-value="errorCodeFilter.query.value" @update:model-value="errorCodeFilter.setQuery($event)" />
+                    <FlexMultiselectList
+                      :options="errorCodeFilter.visibleOptions.value"
+                      :model-value="errorCodeFilter.visibleSelected(value)"
+                      @update:model-value="setValue(errorCodeFilter.merge(value, $event))"
+                    />
+                  </template>
+                </FlexInput>
+              </template>
+            </EmtField>
+
+            <!--
+              Account (FEATURE-2026-006): no user is picked any more. The workstation is saved first, then it gets its own login-only
+              account in UserManager (login = its code, the default password) with Report-Errors. A new workstation only says so; a saved
+              one shows its account read-only (password and removal in UserManager). Without account: the notice above offers to create it.
+            -->
+            <FlexCallout v-if="isNew" tone="info" icon="icon-info">{{ $translate('WORKSTATION_ACCOUNT_NEW_HINT') }}</FlexCallout>
+            <EmtField v-else :id="ids.user" inline :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
+              <template #default="{ describedBy }">
+                <FlexInput :id="ids.user" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
+              </template>
+            </EmtField>
+
+            <!-- Active, last field of the section; flush left, aligned with the labels of the fields above. -->
             <FlexCheckbox :id="ids.active" :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
           </div>
 
@@ -92,86 +156,33 @@
           <div v-else class="ws-rows">
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_CODE')" :value="form.Code" />
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_NAME')" :value="form.Name" />
-            <FlexDetailPropertyRow v-if="!positionInvalid" :label="$translate('WORKSTATION_LOCATION')" :value="locationValue" />
-            <FlexDetailPropertyRow v-else :label="$translate('WORKSTATION_LOCATION')">
-              <template #value><FlexTag tone="warning" icon="icon-warning" :text="$translate('WORKSTATION_LOCATION_UNKNOWN')" :title="$translate('WORKSTATION_POSITION_INVALID_IN_BUILD')" /></template>
-            </FlexDetailPropertyRow>
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_LOCATION')" :value="locationNameText" />
             <!-- Without a text the slot is left out, so that the row shows a dash. -->
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_DESCRIPTION')">
               <template v-if="form.Description !== ''" #value
                 ><span class="ws-pre">{{ form.Description }}</span></template
               >
             </FlexDetailPropertyRow>
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')" :value="errorCodesText" />
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ACCOUNT')" :value="accountText" />
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_COL_ACTIVE')">
               <template #value><FlexTag :tone="form.Active ? 'success' : 'neutral'" :text="$translate(form.Active ? 'WORKSTATION_ACTIVE' : 'WORKSTATION_INACTIVE')" /></template>
             </FlexDetailPropertyRow>
           </div>
         </FlexBox>
 
-        <FlexCallout v-if="optionsState === 'error'" tone="warning" icon="icon-warning">
-          {{ $translate('WORKSTATION_OPTIONS_UNAVAILABLE') }}
-          <template #end>
-            <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_RETRY')" :handle-click="reloadOptions" />
-          </template>
-        </FlexCallout>
-
-        <!-- Error data: the error codes of the EMT catalog used at this workstation (same picker as the workstations of the error code window). -->
-        <FlexBox :label="$translate('WORKSTATION_SECTION_ERROR_DATA')">
-          <EmtField v-if="editable" :id="ids.errorCodes" :label="$translate('WORKSTATION_ERROR_CODES')" :error="fieldError('ErrorCodeIds')">
-            <template #default="{ describedBy }">
-              <EmtMultiSelect
-                :id="ids.errorCodes"
-                :model-value="form.ErrorCodeIds"
-                :options="errorCodeOptions"
-                :label="$translate('WORKSTATION_ERROR_CODES')"
-                :disabled="busy || optionsState !== 'loaded'"
-                :invalid="fieldError('ErrorCodeIds') !== ''"
-                :aria-describedby="describedBy"
-                @update:model-value="setErrorCodes($event)"
-              />
-            </template>
-          </EmtField>
-          <div v-else class="ws-rows">
-            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')" :value="errorCodesText" />
-          </div>
-        </FlexBox>
-
-        <!-- User: who is working at this workstation right now. "No user" is the first choice, so one of them is always chosen. -->
-        <FlexBox :label="$translate('WORKSTATION_SECTION_USER')">
-          <EmtField v-if="editable" :id="ids.user" :label="$translate('WORKSTATION_CURRENT_USER')" :error="fieldError('CurrentUserId')">
-            <template #default="{ describedBy }">
-              <FlexInput
-                :id="ids.user"
-                type="select"
-                :model-value="form.CurrentUserId"
-                :options="userOptions"
-                :sort-options="false"
-                :searchable="true"
-                :label="$translate('WORKSTATION_CURRENT_USER')"
-                :disabled="busy || optionsState !== 'loaded'"
-                :invalid="fieldError('CurrentUserId') !== ''"
-                :aria-describedby="describedBy"
-                @update:model-value="setCurrentUser($event)"
-              />
-            </template>
-          </EmtField>
-          <div v-else class="ws-rows">
-            <FlexDetailPropertyRow :label="$translate('WORKSTATION_CURRENT_USER')" :value="currentUserText" />
-          </div>
-        </FlexBox>
+        <FlexCallout v-if="optionsState === 'error'" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_OPTIONS_UNAVAILABLE') }}</FlexCallout>
 
         <!-- History (FR-09), read-only; closed at first like the history of the error detail: a long history must not push the rest out of the window. -->
         <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_HISTORY')" :initial-expanded="false">
           <WorkstationHistory :histories="detail.History ?? []" />
         </FlexBox>
-      </div>
 
-      <!-- One Save for every change incl. the position (A-46); Delete only in the mode (A-48, A-25: not in Settings). Same buttons, order and look as the footer of the error code window. -->
-      <div class="ws-actions">
-          <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
-          <FlexButton v-if="canDeleteHere" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
-          <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
-      </div>
+      <!-- One Save for every change incl. the position (A-46); Delete only in the form on the map (A-48, A-25: not in Settings); "Open in Visualization" only in Settings. No wrapper around the buttons: they follow the last section directly. -->
+          <FlexButton v-if="editable" class="ws-action-button" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
+          <FlexButton v-if="editable && isSettings && !noDrawing" class="ws-action-button" type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
+          <FlexButton v-if="canDeleteHere" class="ws-action-button" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
+          <FlexButton class="ws-action-button" type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
     </form>
 
     <!-- Asks once before the workstation is deleted; the cancel button has the focus first. -->
@@ -197,7 +208,8 @@ import { FlexBox } from '@fsdev/box';
 import { FlexButton } from '@fsdev/button';
 import { FlexCallout } from '@fsdev/callout';
 import { FlexEmptyState } from '@fsdev/emptystate';
-import { FlexInput } from '@fsdev/input';
+import { FlexInput, FlexMultiselectList } from '@fsdev/input';
+import { useMultiselectFilter } from '@/composables/useMultiselectFilter';
 import { FlexCheckbox } from '@fsdev/checkbox';
 import { FlexModal } from '@fsdev/overlay';
 import { FlexTag } from '@fsdev/tag';
@@ -205,26 +217,25 @@ import { v4 as uuidv4 } from 'uuid';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (same as the EMT code editor).
 import 'element-plus/es/components/checkbox/style/css';
 import EmtField from '@/components/EmtField.vue';
-import EmtMultiSelect from '@/components/EmtMultiSelect.vue';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
 import WorkstationHistory from './WorkstationHistory.vue';
 import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
-import { getWorkstationConfig } from '../config';
+import { provisionWorkstationAccount, type ProvisionResult } from '../account/workstationAccount';
 import { useConfirmDeleteWorkstation } from '../useConfirmDeleteWorkstation';
 import { closeWorkstationWindows, requestHallCatalog } from '../hostEvents';
-import { buildLocationLabels, formatLocation, getPositionValidity, samePosition } from '../position';
+import { getPositionValidity, samePosition } from '../position';
 import { newWorkstationToken, sendWorkstationRequest } from '../requests';
 import { useWorkstationPermission } from '../useWorkstationPermission';
 import { setPendingMarker } from '../markerProvider';
 import { changePosition, isPickingPosition, onFormPositionPicked, openWorkstationModeOnMap } from '../viewMode/workstationModeController';
 import type { IFuncResponseCreateWorkstation, IFuncResponseGetWorkstation, IFuncResponseGetWorkstationOptions, IFuncResponseUpdateWorkstation, IFuncWorkstationChanged } from '../messages';
-import type { HallCatalog, WorkstationDetail, WorkstationErrorCodeOption, WorkstationFormState, WorkstationPosition, WorkstationUserOption, WorkstationValidationError, WorkstationWindowContext } from '../types';
+import type { HallCatalog, WorkstationDetail, WorkstationErrorCodeOption, WorkstationFormState, WorkstationLocationOption, WorkstationPosition, WorkstationUserOption, WorkstationValidationError, WorkstationWindowContext } from '../types';
 
 /**
  * Adaptive window of one workstation (FR-03); the props are the window's Options (07 §5.7). The same component is
- * the Settings window (`context: 'settings'`, opened from the table) and the form on the map in the Workstation
- * mode (`context: 'map'`, opened by the mode controller; ADR-015, NFR-09, BR-34): same sections, fields and checks.
+ * the Settings window (`context: 'settings'`, opened from the table) and the form on the
+ * map (`context: 'map'`, opened by the mode controller; ADR-015, NFR-09, BR-34): same sections, fields and checks.
  */
 const props = withDefaults(
   defineProps<{
@@ -258,7 +269,7 @@ const idPrefix = `ws-${uuidv4()}`;
 const ids = {
   code: `${idPrefix}-code`,
   name: `${idPrefix}-name`,
-  location: `${idPrefix}-location`,
+  locationId: `${idPrefix}-location-id`,
   description: `${idPrefix}-description`,
   active: `${idPrefix}-active`,
   errorCodes: `${idPrefix}-error-codes`,
@@ -295,13 +306,14 @@ let saveSignature = '';
 let loadSequence = 0;
 
 function emptyForm(): WorkstationFormState {
-  return { Code: '', Name: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', Position: null, Description: '' };
+  return { Code: '', Name: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', LocationId: null, Position: null, Description: '' };
 }
 
 /** Edit needs Edit (+Read); create needs Create (+Read); otherwise read-only (FR-03, EX-24, AC-104). */
 const editable = computed(() => {
   if (isNew.value) {
-    return canCreate.value;
+    // saved already, only its account is missing (FEATURE-2026-006): no second create
+    return canCreate.value && createdWorkstation.value === null;
   }
   return canEdit.value && loadState.value === 'loaded' && !removed.value;
 });
@@ -326,13 +338,16 @@ const loadErrorKey = computed(() => {
 
 const conflictText = computed(() => translate('WORKSTATION_REASON_Conflict').replace('%name%', conflictByName.value ?? ''));
 
-/* ---------------- error codes / current user ---------------- */
+/* ---------------- error codes / current user / location ---------------- */
 
 type OptionsState = 'loading' | 'loaded' | 'error';
 
 const optionsState = ref<OptionsState>('loading');
 const errorCodeChoices = ref<WorkstationErrorCodeOption[]>([]);
 const userChoices = ref<WorkstationUserOption[]>([]);
+const locationChoices = ref<WorkstationLocationOption[]>([]);
+/** false: the backend could not read the locations of GroupManager; the rest of the options is still there. */
+const locationsAvailable = ref(true);
 
 /** Loaded once per window, also for read-only users (to show the code labels). */
 async function loadOptions() {
@@ -341,15 +356,17 @@ async function loadOptions() {
   if (response.Successful === true) {
     errorCodeChoices.value = response.ErrorCodes ?? [];
     userChoices.value = response.Users ?? [];
+    locationChoices.value = response.Locations ?? [];
+    locationsAvailable.value = response.LocationsAvailable !== false;
+    takenLogins.value = response.Logins ?? [];
     optionsState.value = 'loaded';
     return;
   }
   optionsState.value = 'error';
 }
 
-function reloadOptions() {
-  void loadOptions();
-}
+/** Error codes and current user wait for the options (and are locked while saving). */
+const optionsDisabled = computed(() => busy.value || optionsState.value !== 'loaded');
 
 function errorCodeLabel(code: WorkstationErrorCodeOption): string {
   const text = code.Title ? `${code.Code} – ${code.Title}` : code.Code;
@@ -379,31 +396,143 @@ const errorCodesText = computed(() => {
   }).join(', ');
 });
 
-/** "No user" first; a stored user UserManager no longer lists stays selectable with the name the backend sent. */
-const userOptions = computed(() => {
-  const options = [{ value: '', name: translate('WORKSTATION_NO_USER') }, ...userChoices.value.map((user) => ({ value: user.UserId, name: user.DisplayName }))];
-  if (form.CurrentUserId !== '' && !userChoices.value.some((user) => user.UserId === form.CurrentUserId)) {
-    const name = form.CurrentUserId === detail.value?.CurrentUserId ? detail.value.CurrentUserName : '';
-    options.push({ value: form.CurrentUserId, name: name || translate('WORKSTATION_UNKNOWN_USER') });
-  }
-  return options;
-});
+/** Text of the closed error code field; empty shows the placeholder of the field. */
+const errorCodesDisplay = computed(() => (form.ErrorCodeIds.length === 0 ? '' : errorCodesText.value));
 
-const currentUserText = computed(() => {
-  if (form.CurrentUserId === '') {
-    return translate('WORKSTATION_NO_USER');
-  }
-  const listed = userChoices.value.find((user) => user.UserId === form.CurrentUserId)?.DisplayName;
-  return listed || detail.value?.CurrentUserName || translate('WORKSTATION_UNKNOWN_USER');
-});
+/** Filter of the error code flyout: matches the shown name (code and title). */
+const errorCodeFilter = useMultiselectFilter(errorCodeOptions);
 
 function setErrorCodes(value: unknown) {
   form.ErrorCodeIds = Array.isArray(value) ? value.map((id) => String(id)) : [];
   dirty.value = true;
 }
 
-function setCurrentUser(value: unknown) {
-  form.CurrentUserId = value === null || value === undefined ? '' : String(value);
+/* ---------------- account (FEATURE-2026-006) ---------------- */
+
+/** Logins already used in UserManager (options; empty without Create/Edit-Workstations or when UserManager is not readable). */
+const takenLogins = ref<string[]>([]);
+
+/**
+ * A new workstation that was saved, but whose account could not be made: the window then shows that workstation (read-only) with the
+ * notice to create the account, instead of the empty form (Save would create a second workstation).
+ */
+const createdWorkstation = ref<WorkstationDetail | null>(null);
+/** An account that was created in UserManager but not assigned yet: the next attempt assigns it instead of creating another one. */
+let pendingAccountUserId: string | undefined;
+/** Why the last attempt failed ('' = none yet). */
+const accountErrorKey = ref('');
+
+/** The saved workstation the account belongs to: the created one (new window) or the loaded one. */
+const accountWorkstation = computed(() => createdWorkstation.value ?? detail.value ?? null);
+
+/** Whoever may create or edit a workstation may give it its account (backend: Read + Create or Edit). */
+const canAssignAccount = computed(() => canRead.value && (canCreate.value || canEdit.value));
+
+const showAccountNotice = computed(() => accountWorkstation.value !== null && loadState.value === 'loaded' && !removed.value && form.CurrentUserId === '' && canAssignAccount.value && (!isNew.value || createdWorkstation.value !== null));
+
+const accountErrorText = computed(() => {
+  if (accountErrorKey.value === '') {
+    return '';
+  }
+  const code = accountWorkstation.value?.Code ?? '';
+  const reason = translate(accountErrorKey.value).replace('%login%', code);
+  return createdWorkstation.value !== null ? `${translate('WORKSTATION_SAVED_WITHOUT_ACCOUNT').replace('%code%', code)} ${reason}` : reason;
+});
+
+const accountText = computed(() => {
+  if (form.CurrentUserId === '') {
+    return translate('WORKSTATION_NO_ACCOUNT');
+  }
+  const listed = userChoices.value.find((user) => user.UserId === form.CurrentUserId)?.DisplayName;
+  return listed || detail.value?.CurrentUserName || translate('WORKSTATION_UNKNOWN_USER');
+});
+
+function resetAccount() {
+  createdWorkstation.value = null;
+  pendingAccountUserId = undefined;
+  accountErrorKey.value = '';
+}
+
+function accountFailureKey(result: Exclude<ProvisionResult, { ok: true }>): string {
+  switch (result.reason) {
+    case 'LoginTaken':
+      return 'WORKSTATION_ACCOUNT_LOGIN_TAKEN';
+    case 'AccountFailed':
+      return 'WORKSTATION_ACCOUNT_FAILED';
+    default: {
+      const key = result.response?.ValidationErrors?.[0]?.MessageKey;
+      if (key !== undefined) {
+        return key;
+      }
+      return result.response?.Reason === 'Forbidden' ? 'WORKSTATION_REASON_Forbidden' : 'WORKSTATION_ACCOUNT_ASSIGN_FAILED';
+    }
+  }
+}
+
+/**
+ * Creates the account of a saved workstation (login = code, default password, Report-Errors) and assigns it. true when it worked; the
+ * stored workstation (new version, the account) is then in the store and in `detail`, the other fields of the form are left as they are.
+ */
+async function provisionAccount(workstation: WorkstationDetail): Promise<boolean> {
+  const result = await provisionWorkstationAccount(workstation, takenLogins.value, pendingAccountUserId);
+  if (result.ok) {
+    pendingAccountUserId = undefined;
+    accountErrorKey.value = '';
+    store.commit(`${WORKSTATION_STORE_KEY}/upsertWorkstation`, result.workstation);
+    detail.value = result.workstation;
+    form.CurrentUserId = result.workstation.CurrentUserId ?? '';
+    return true;
+  }
+  if (result.userId !== undefined) {
+    pendingAccountUserId = result.userId;
+    takenLogins.value = [...takenLogins.value, workstation.Code];
+  }
+  accountErrorKey.value = accountFailureKey(result);
+  return false;
+}
+
+/** "Create account" of the notice: a workstation without account, or the new one whose account failed. */
+async function createAccountNow() {
+  const workstation = accountWorkstation.value;
+  if (busy.value || workstation === null || !canAssignAccount.value) {
+    return;
+  }
+  busy.value = true;
+  const done = await provisionAccount(workstation);
+  busy.value = false;
+  if (done && createdWorkstation.value !== null) {
+    closeWorkstationWindows();
+  }
+}
+
+/** The locations of GroupManager as select options, in the order of the backend (sorted by name), as in DeviceManager. */
+const locationOptions = computed(() => locationChoices.value.map((location) => ({ value: location.LocationId, name: location.Name })));
+
+/** Options loaded, but GroupManager could not be read: the field is disabled and says so; the stored id stays in the form. */
+const locationsUnavailable = computed(() => optionsState.value === 'loaded' && !locationsAvailable.value);
+
+const locationHint = computed(() => (locationsUnavailable.value ? translate('WORKSTATION_LOCATIONS_NOT_LOADED') : ''));
+
+/**
+ * As `resolveAssignmentValue` of DeviceManager: a stored id that is not in the options (e.g. the location was
+ * deleted) shows empty instead of the raw id, without a warning. `form.LocationId` keeps the id and is saved as it is.
+ */
+const locationSelectValue = computed(() => (form.LocationId !== null && locationOptions.value.some((option) => option.value === form.LocationId) ? form.LocationId : ''));
+
+/** Read-only: the name the backend resolved; '' (the row shows a dash) when none or no longer resolvable. */
+const locationNameText = computed(() => detail.value?.LocationName ?? '');
+
+/** Cleared (or nothing chosen) = null; a stored id is replaced only by a choice of the user. */
+function setLocation(value: unknown) {
+  const next = value === null || value === undefined || value === '' ? null : String(value);
+  // the field shows empty for a stored id that left the catalog: an empty update for it is no change of the user
+  if (next === null && form.LocationId !== null && locationSelectValue.value === '') {
+    return;
+  }
+  if (next === form.LocationId) {
+    return;
+  }
+  form.LocationId = next;
   dirty.value = true;
 }
 
@@ -413,28 +542,13 @@ const catalog = computed(() => getCatalog.value);
 
 const positionInvalid = computed(() => form.Position !== null && getPositionValidity(form.Position, catalog.value) === 'invalid');
 
-/** The site has no supported hall drawing (EX-07): Settings says so instead of the hint to the mode. */
+/** The site has no supported hall drawing (EX-07): Settings says so instead of the hint to the map. */
 const noDrawing = computed(() => catalog.value?.available === false);
 
-/** Saved position: backend labels; a newly picked one: the same rule with the config labels (BR-25, 07 §3.5). Empty when not placed (FR-04). */
-const locationValue = computed(() => {
-  if (form.Position === null) {
-    return '';
-  }
-  if (positionInvalid.value) {
-    return translate('WORKSTATION_LOCATION_UNKNOWN');
-  }
-  if (detail.value !== undefined && samePosition(form.Position, detail.value.Position)) {
-    return formatLocation(detail.value.HallLabel, detail.value.FloorLabel);
-  }
-  const labels = buildLocationLabels(form.Position, getWorkstationConfig());
-  return formatLocation(labels.hallLabel, labels.floorLabel);
-});
-
-/** The position differs from the stored one (picked in the mode) and is not saved yet (A-46, AC-105). */
+/** The position differs from the stored one (picked on the map) and is not saved yet (A-46, AC-105). */
 const positionUnsaved = computed(() => editable.value && !samePosition(form.Position, detail.value?.Position ?? null));
 
-/** Delete in the form of the mode only (A-48, AC-108); Settings deletes from the table (A-25). */
+/** Delete in the form on the map only (A-48, AC-108); Settings deletes from the table (A-25). */
 const canDeleteHere = computed(() => !isSettings.value && !isNew.value && canDelete.value && loadState.value === 'loaded' && !removed.value);
 
 /** "Change position": form on the map, existing workstation (a new one takes every click on the map anyway). */
@@ -447,7 +561,7 @@ function startChangePosition() {
   changePosition(props.workstationId);
 }
 
-/** Settings: go to the Visualization page in the Workstation mode (the window closes) and open this workstation's form there. */
+/** Settings: go to the Visualization page in Standard (the window closes) and open this workstation's form there. */
 function openInVisualization() {
   if (busy.value) {
     return;
@@ -516,6 +630,7 @@ function fillForm(value: WorkstationDetail) {
   form.Description = value.Description ?? '';
   form.ErrorCodeIds = [...(value.ErrorCodeIds ?? [])];
   form.CurrentUserId = value.CurrentUserId ?? '';
+  form.LocationId = value.LocationId ?? null;
 }
 
 function resetState() {
@@ -539,7 +654,7 @@ function setActive(value: boolean) {
   dirty.value = true;
 }
 
-const FIELDS = ['Code', 'Name', 'Position', 'Description', 'ErrorCodeIds', 'CurrentUserId'];
+const FIELDS = ['Code', 'Name', 'LocationId', 'Description', 'ErrorCodeIds', 'CurrentUserId'];
 
 function fieldError(field: string): string {
   const found = validationErrors.value.find((error) => error.Field === field);
@@ -553,7 +668,7 @@ function fieldError(field: string): string {
 const generalErrors = computed(() => validationErrors.value.filter((error) => !FIELDS.includes(error.Field)));
 
 /** Something to say above the sections (removed, conflict, save failed, errors without a field). */
-const hasNotices = computed(() => removed.value || conflictByName.value !== null || saveErrorKey.value !== '' || generalErrors.value.length > 0);
+const hasNotices = computed(() => removed.value || conflictByName.value !== null || saveErrorKey.value !== '' || generalErrors.value.length > 0 || showAccountNotice.value);
 
 /** Same rules as the server (07 §3.3), so most mistakes are shown without a round trip. */
 function validate(): WorkstationValidationError[] {
@@ -567,10 +682,21 @@ function validate(): WorkstationValidationError[] {
   return errors;
 }
 
+/** The workstation the account state belongs to: it is only cleared when the window shows another one, not on a reload. */
+let accountWorkstationId: string | null = null;
+
 /* ---------------- load / save ---------------- */
 
 async function load() {
+  // a new workstation that is saved but still lacks its account keeps showing what was saved (FEATURE-2026-006)
+  if (isNew.value && createdWorkstation.value !== null && accountWorkstationId === props.workstationId) {
+    return;
+  }
   resetState();
+  if (accountWorkstationId !== props.workstationId) {
+    resetAccount();
+    accountWorkstationId = props.workstationId;
+  }
   const sequence = ++loadSequence;
 
   if (isNew.value) {
@@ -609,7 +735,9 @@ function buildPayload() {
     Position: form.Position,
     Description: form.Description.trim(),
     ErrorCodeIds: [...form.ErrorCodeIds],
-    CurrentUserId: form.CurrentUserId === '' ? null : form.CurrentUserId,
+    // FEATURE-2026-006: CurrentUserId is never sent (the backend keeps the stored one); the account is assigned with its own message
+    // always sent (null = none); also while the catalog is unavailable, so a stored id is never cleared by accident
+    LocationId: form.LocationId,
   };
 }
 
@@ -637,17 +765,28 @@ async function save() {
   const response = isNew.value
     ? await sendWorkstationRequest<IFuncResponseCreateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcCreateWorkstation: '', ...payload }, saveToken)
     : await sendWorkstationRequest<IFuncResponseUpdateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcUpdateWorkstation: '', WorkstationId: props.workstationId, ExpectedVersion: detail.value?.Version ?? 0, ...payload }, saveToken);
-  busy.value = false;
 
   if (response.Successful === true) {
     saveToken = null;
-    if (response.Workstation !== undefined) {
-      store.commit(`${WORKSTATION_STORE_KEY}/upsertWorkstation`, response.Workstation);
-    }
     dirty.value = false;
+    const saved = response.Workstation;
+    if (saved !== undefined) {
+      store.commit(`${WORKSTATION_STORE_KEY}/upsertWorkstation`, saved);
+    }
+    // FEATURE-2026-006: workstation first, then its account (login = the code the IdManager just gave it)
+    if (isNew.value && saved !== undefined && saved.CurrentUserId === null && canAssignAccount.value && !(await provisionAccount(saved))) {
+      // saved without account: the window shows the saved workstation and offers to try again
+      createdWorkstation.value = saved;
+      detail.value = saved;
+      fillForm(saved);
+      busy.value = false;
+      return;
+    }
+    busy.value = false;
     closeWorkstationWindows();
     return;
   }
+  busy.value = false;
 
   // The form keeps what the user entered (and the picked position) in every failure case (NFR-07, AC-106).
   switch (response.Reason) {
@@ -696,7 +835,7 @@ watch(
 
 /**
  * Deleted elsewhere ⇒ not available (EX-11, EX-42). Changed elsewhere: Settings reloads unless the user is editing
- * (then Save gets Conflict); the form in the mode keeps the data of when it was opened (A-37).
+ * (then Save gets Conflict); the form on the map keeps the data of when it was opened (A-37).
  */
 watch(getLastChanged, (change) => {
   if (change === null || isNew.value || change.funcWorkstationChanged !== props.workstationId) {
@@ -718,21 +857,21 @@ watch(getLastChanged, (change) => {
 <style scoped>
 /*
  * The panel body of the right sheet has its own padding (8px). As in the error code window (ErrorCodeEditor.vue):
- * the window fills the height of the panel, the sections scroll by themselves and the buttons stay at the bottom.
- * FlexBox keeps 12px above the next box by itself, so the sections get no own gap.
+ * the window fills the height of the panel. The whole form scrolls, so the buttons come after the last section
+ * instead of staying pinned at the bottom. FlexBox keeps 12px above the next box by itself, so the sections get no own gap.
  */
-.ws-window,
-.ws-form {
+.ws-window {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
 }
-.ws-scroll {
-  flex: 1;
+/* Block layout inside (as the former scroll wrapper), so the spacing of the sections stays the same. */
+.ws-form {
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  padding-bottom: 8px;
 }
 .ws-notices {
   display: flex;
@@ -741,9 +880,14 @@ watch(getLastChanged, (change) => {
   margin-bottom: 0.75rem;
 }
 .ws-fields {
+  --emt-ef-label-width: 9rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+/* What has no label of its own (buttons, the active box) starts where the fields start. */
+.ws-field-column {
+  margin-left: calc(var(--emt-ef-label-width) + 0.75rem);
 }
 /* The rows of a read-only section sit one under the other; the rows draw themselves (as in the error detail window). */
 .ws-rows {
@@ -760,13 +904,9 @@ watch(getLastChanged, (change) => {
   flex-wrap: wrap;
   gap: 8px;
 }
-/* Same as .emt-actions of the error code window (ErrorCodeEditor.vue), without sticky: the footer is outside the scrolling .ws-scroll and stays at the bottom by the flex layout. */
-.ws-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
-  background: var(--background-container);
+/* The buttons have no wrapper: only the space between them (and above, when they wrap). */
+.ws-action-button {
+  margin: 8px 8px 0 0;
 }
 /* FlexCheckbox fills a checked box with --primary-dark-100, which WebApplication does not declare: same fallback as the error code window. */
 .ws-window :deep(.el-checkbox__input.is-checked .el-checkbox__inner),

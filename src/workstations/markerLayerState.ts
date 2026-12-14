@@ -1,7 +1,7 @@
-import { WORKSTATION_MARKER_LAYER_ID, WORKSTATION_MARKER_COLOR, WORKSTATION_MARKER_LAYER_KEYS, WORKSTATION_PENDING_MARKER_COLOR, WORKSTATION_PENDING_MARKER_ID, WORKSTATION_VIEW_MODE } from './constants';
+import { WORKSTATION_MAP_VIEW_MODE, WORKSTATION_MARKER_COLOR, WORKSTATION_MARKER_LAYER_ID, WORKSTATION_MARKER_LAYER_LABEL, WORKSTATION_PENDING_MARKER_COLOR, WORKSTATION_PENDING_MARKER_ID } from './constants';
 import type { Marker, MarkerLayer, WorkstationPosition, WorkstationSummary } from './types';
 
-/** Point picked for the open form of the mode and not saved yet. */
+/** Point picked for the open form on the map and not saved yet. */
 export interface PendingMarker {
   /** '' = new workstation; otherwise its stored marker is hidden while the pending one is shown. */
   workstationId: string;
@@ -34,16 +34,16 @@ export function withPendingMarker(markers: Marker[], pending: PendingMarker | nu
  * Pure logic of the marker provider (07 §5.1 "Quy tắc P" v0.7, ADR-016, RV-09). No store, no eventbus, no
  * timer: `reduceMarkerLayer` takes the state and one event and returns the new state plus the effects.
  *
- * - Markers are sent only while the map context says `active ∧ statusMode === WORKSTATION_VIEW_MODE`:
- *   entering the mode ⇒ SET at once; a store change (push, snapshot) in the mode ⇒ SET after 250 ms (several
- *   changes in that time give one SET); leaving the mode ⇒ SET with `markers: []`.
- * - A REQUEST is answered with SET (markers only in the mode, otherwise `[]`).
+ * - Markers are sent only while the map context says `active ∧ statusMode === WORKSTATION_MAP_VIEW_MODE`
+ *   (Standard): entering ⇒ SET at once; a store change (push, snapshot) there ⇒ SET after 250 ms (several
+ *   changes in that time give one SET); leaving (other mode, page left) ⇒ SET with `markers: []`.
+ * - A REQUEST is answered with SET (markers only in Standard, otherwise `[]`).
  * - Without Read-Workstations nothing is sent; losing it after a SET ⇒ REMOVE.
- * - Which markers and the "data unavailable" notice are decided when the SET is built (`buildMarkerLayer`).
+ * - Which markers are sent is decided when the SET is built (`buildMarkerLayer`).
  */
 
 export interface MarkerLayerState {
-  /** Map context: LocationOverview active and in the Workstation mode. */
+  /** Map context: LocationOverview active and in Standard. */
   inMode: boolean;
   /** Read-Workstations. */
   canRead: boolean;
@@ -100,7 +100,7 @@ export function reduceMarkerLayer(state: MarkerLayerState, event: MarkerLayerEve
       }
       let next = cancelPending({ ...state, inMode: event.inMode }, effects);
       if (next.canRead) {
-        // Entering: current markers at once (FR-11). Leaving: empty layer, so Standard draws nothing (BR-06).
+        // Entering: current markers at once (FR-11). Leaving: empty layer.
         effects.push({ type: 'set', withMarkers: event.inMode });
         next = { ...next, published: true };
       }
@@ -108,7 +108,7 @@ export function reduceMarkerLayer(state: MarkerLayerState, event: MarkerLayerEve
     }
     case 'dataChanged': {
       if (!state.inMode || !state.canRead || state.flushPending) {
-        return { state, effects }; // outside the mode nothing is sent (NFR-04 (1)); a pending SET carries this change too
+        return { state, effects }; // outside Standard nothing is sent (NFR-04 (1)); a pending SET carries this change too
       }
       effects.push({ type: 'schedule' });
       return { state: { ...state, flushPending: true }, effects };
@@ -141,7 +141,7 @@ export function reduceMarkerLayer(state: MarkerLayerState, event: MarkerLayerEve
         }
         return { state: next, effects };
       }
-      // Permission arrived (UserManager answers late): in the mode the markers are sent now.
+      // Permission arrived (UserManager answers late): in Standard the markers are sent now.
       if (state.inMode) {
         effects.push({ type: 'set', withMarkers: true });
         return { state: { ...state, canRead: true, published: true }, effects };
@@ -160,16 +160,20 @@ export interface MarkerLayerInput {
   markers: Marker[];
 }
 
-/** SET payload (07 §5.1): interactive layer of the Workstation mode; no markers but a notice when the data is unavailable. */
+/**
+ * SET payload (07 §5.1): layer of Standard, not interactive (a click on a marker goes to the objects below as
+ * before; workstations are created and changed from Settings), no zoom hint and no notice (no banner in
+ * Standard). Data unavailable ⇒ no markers.
+ */
 export function buildMarkerLayer(input: MarkerLayerInput): MarkerLayer {
   const unavailable = input.withMarkers && input.dataUnavailable;
   return {
     layerId: WORKSTATION_MARKER_LAYER_ID,
-    label: WORKSTATION_MARKER_LAYER_KEYS.LABEL,
-    viewMode: WORKSTATION_VIEW_MODE,
-    interactive: true,
-    hints: { zoomIn: WORKSTATION_MARKER_LAYER_KEYS.ZOOM_HINT },
-    notice: unavailable ? WORKSTATION_MARKER_LAYER_KEYS.DATA_UNAVAILABLE : null,
+    label: WORKSTATION_MARKER_LAYER_LABEL,
+    viewMode: WORKSTATION_MAP_VIEW_MODE,
+    interactive: false,
+    hints: {},
+    notice: null,
     markers: input.withMarkers && !unavailable ? input.markers.map((marker) => ({ ...marker })) : [],
   };
 }

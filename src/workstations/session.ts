@@ -9,7 +9,7 @@ import type { IFuncResponseGetWorkstationSnapshot } from './messages';
  * Snapshot lifecycle (05 ADR-005 step 1): the snapshot is asked for only while the user has
  * Read-Workstations; the permission is watched because UserManager may answer late. It is asked
  * again after a reconnect (A-52). Losing the permission clears the data (FR-17). The marker provider
- * watches the store, so every snapshot and push reaches the markers in the mode (ADR-016).
+ * watches the store, so every snapshot and push reaches the markers in Standard (ADR-016).
  */
 
 let started = false;
