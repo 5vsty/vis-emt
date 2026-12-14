@@ -1,4 +1,4 @@
-import type { ErrorAction, Severity } from '@/types';
+import type { Severity } from '@/types';
 
 const ID = '33d46b35-cf3a-4ab4-aa07-d3f58cfe5d7f';
 
@@ -31,58 +31,23 @@ export interface IFuncCancelError {
   funcCancelError: string;
   ErrorId: string;
   ExpectedVersion: number;
+  /** Optional: an empty text is valid. */
   Text: string;
 }
 
-export interface IFuncDeleteError {
+/** Closes an active error as resolved (manager); the reason is optional. */
+export interface IFuncResolveError {
   ID: typeof ID;
-  funcDeleteError: string;
+  funcResolveError: string;
   ErrorId: string;
+  ExpectedVersion: number;
+  Text?: string;
 }
 
 export interface IFuncGetErrorDetail {
   ID: typeof ID;
   funcGetErrorDetail: string;
   ErrorId: string;
-}
-
-export interface IFuncChangeErrorStatus {
-  ID: typeof ID;
-  funcChangeErrorStatus: string;
-  ErrorId: string;
-  Action: ErrorAction;
-  ExpectedVersion: number;
-  Text?: string;
-}
-
-export interface IFuncAssignError {
-  ID: typeof ID;
-  funcAssignError: string;
-  ErrorId: string;
-  AssigneeUserId: string | null;
-  ExpectedVersion: number;
-}
-
-export interface IFuncChangeErrorSeverity {
-  ID: typeof ID;
-  funcChangeErrorSeverity: string;
-  ErrorId: string;
-  Severity: Severity;
-  ExpectedVersion: number;
-}
-
-export interface IFuncAddErrorNote {
-  ID: typeof ID;
-  funcAddErrorNote: string;
-  ErrorId: string;
-  Text: string;
-}
-
-export interface IFuncGetAssignableUsers {
-  ID: typeof ID;
-  funcGetAssignableUsers: string;
-  /** Same value as the func key (07 §2.3 lists RequestId for this message). */
-  RequestId: string;
 }
 
 export interface IFuncGetErrorCodes {
@@ -114,18 +79,4 @@ export interface IFuncDeleteErrorCode {
   ErrorCodeId: string;
 }
 
-export type frontendToBackendMessage =
-  | IFuncGetReportFormData
-  | IFuncSubmitError
-  | IFuncGetMyErrors
-  | IFuncCancelError
-  | IFuncDeleteError
-  | IFuncGetErrorDetail
-  | IFuncChangeErrorStatus
-  | IFuncAssignError
-  | IFuncChangeErrorSeverity
-  | IFuncAddErrorNote
-  | IFuncGetAssignableUsers
-  | IFuncGetErrorCodes
-  | IFuncSaveErrorCode
-  | IFuncDeleteErrorCode;
+export type frontendToBackendMessage = IFuncGetReportFormData | IFuncSubmitError | IFuncGetMyErrors | IFuncCancelError | IFuncResolveError | IFuncGetErrorDetail | IFuncGetErrorCodes | IFuncSaveErrorCode | IFuncDeleteErrorCode;

@@ -2,32 +2,9 @@ import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { store } from '@fsdev/pluginapi';
 import { ADAPTIVE_WINDOW, EMT_PERMISSIONS, WEBAPPLICATION_EVENTS } from '@/constants';
 import type { HasAccessFn } from '@/types';
-import { formatDateTime } from '@/utils/format';
 
 /**
- * Shared by the error list and the "my errors" table of the report page: both tables have the columns of the backend's
- * ErrorListTable (07 §2.4), and a row's object id is the error id.
- */
-
-/** The text of a cell; empty values give a dash. */
-export function errorCellText(value: unknown, keySelector: string, translate: (key: string) => string): string {
-  if (value === undefined || value === null || value === '') {
-    return '-';
-  }
-  switch (keySelector) {
-    case 'ReportedAt':
-      return formatDateTime(Number(value));
-    case 'Status':
-      return translate('EMT_STATUS_' + String(value));
-    case 'Severity':
-      return translate('EMT_SEVERITY_' + String(value));
-    default:
-      return String(value);
-  }
-}
-
-/**
- * Opens the error detail window; readOnly is the reporter's view (only cancel).
+ * Opens the error detail window; readOnly is the reporter's view (no actions).
  * The shell shows `headerTitle` in the header of the right sheet (translated there; a text that is no key stays as it is) and cannot change it
  * after the window is open, so the title is what the caller knows now: the name of the problem, or else "Error".
  */
@@ -49,8 +26,4 @@ export function openErrorFromNotification(errorId: string) {
   const hasAccess = store.getters['accessControl/hasAccess'] as HasAccessFn | undefined;
   const canManage = typeof hasAccess === 'function' && hasAccess('customizable', EMT_PERMISSIONS.MODULE_ID, EMT_PERMISSIONS.SCOPE_ID, EMT_PERMISSIONS.PERMISSIONS.MANAGE_ERRORS);
   openErrorDetail(errorId, !canManage);
-}
-
-export function closeRightWindows() {
-  getEventBus().emit(WEBAPPLICATION_EVENTS.EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS, { Position: 'right' });
 }

@@ -48,16 +48,6 @@ export function useConfirmDelete() {
     failedResponse(current.failedTitle, 'EMT_REASON_' + (response.Reason ?? 'Internal'));
   }
 
-  /** Removes the error with its history for good; only error managers may do this. */
-  function askDeleteError(errorId: string, onDeleted?: () => void) {
-    pending.value = {
-      description: 'EMT_CONFIRM_DELETE_ERROR',
-      failedTitle: 'EMT_DELETE_ERROR_FAILED',
-      request: { ID: MESSAGE_ID.EMT, funcDeleteError: '', ErrorId: errorId },
-      onDeleted,
-    };
-  }
-
   /** The backend refuses codes in use and "Other". */
   function askDeleteErrorCode(errorCodeId: string, onDeleted?: () => void) {
     pending.value = {
@@ -71,5 +61,5 @@ export function useConfirmDelete() {
   // The dialog sits in the body (teleport) and would stay open when the shell keeps the screen alive and shows another one.
   onDeactivated(cancel);
 
-  return { pending, open, message, askDeleteError, askDeleteErrorCode, confirm, cancel };
+  return { pending, open, message, askDeleteErrorCode, confirm, cancel };
 }

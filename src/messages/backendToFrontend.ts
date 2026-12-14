@@ -1,4 +1,4 @@
-import type { AssignableUser, ErrorAction, ErrorCodeFull, ErrorCodeOption, ErrorEvent, ErrorSummary, LocationOption, Reason, ReportWorkstation, ValidationError } from '@/types';
+import type { ErrorAction, ErrorCodeFull, ErrorCodeOption, ErrorEvent, ErrorSummary, LocationOption, Reason, ReportWorkstation, ValidationError } from '@/types';
 
 interface ResponseBase {
   ID: string;
@@ -43,16 +43,11 @@ export interface IFuncResponseGetErrorDetail extends ResponseBase {
   Archived?: boolean;
 }
 
-/** Shared response of cancel, status change, assign, severity change and note. */
+/** Shared response of cancel and resolve. */
 export interface IFuncResponseChangeError extends ResponseBase {
   funcResponseChangeError: string;
   Error?: ErrorSummary;
   ConflictByName?: string;
-}
-
-export interface IFuncResponseGetAssignableUsers extends ResponseBase {
-  funcResponseGetAssignableUsers: string;
-  Users?: AssignableUser[];
 }
 
 export interface IFuncResponseGetErrorCodes extends ResponseBase {
@@ -67,10 +62,6 @@ export interface IFuncResponseSaveErrorCode extends ResponseBase {
 
 export interface IFuncResponseDeleteErrorCode extends ResponseBase {
   funcResponseDeleteErrorCode: string;
-}
-
-export interface IFuncResponseDeleteError extends ResponseBase {
-  funcResponseDeleteError: string;
 }
 
 export interface IFuncErrorChanged {
@@ -99,11 +90,9 @@ export type backendToFrontendMessage =
   | IFuncResponseGetMyErrors
   | IFuncResponseGetErrorDetail
   | IFuncResponseChangeError
-  | IFuncResponseGetAssignableUsers
   | IFuncResponseGetErrorCodes
   | IFuncResponseSaveErrorCode
   | IFuncResponseDeleteErrorCode
-  | IFuncResponseDeleteError
   | IFuncErrorChanged
   | IFuncOpenError
   | IFuncErrorCodesChanged;
@@ -121,7 +110,7 @@ export function isFuncErrorCodesChanged(msg: backendToFrontendMessage): msg is I
 }
 
 /** Name of the response key for a request key; all change-style requests share one response. */
-const CHANGE_REQUESTS = ['funcCancelError', 'funcChangeErrorStatus', 'funcAssignError', 'funcChangeErrorSeverity', 'funcAddErrorNote'];
+const CHANGE_REQUESTS = ['funcCancelError', 'funcResolveError'];
 
 export function getResponseKey(requestKey: string): string {
   if (CHANGE_REQUESTS.includes(requestKey)) {

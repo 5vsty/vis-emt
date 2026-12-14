@@ -80,10 +80,13 @@ export interface ErrorSummary {
   ReportedAt: number;
   LastChangedAt: number;
   FinalizedAt: number;
-  /** The ticket of the ticketing module that handles the error: its id, number and last known status (empty strings when there is none). */
+  /** The ticket of the ticketing module that handles the error: its id, number and current status (empty strings when there is none). */
   TicketId: string;
   TicketNumber: string;
+  /** Status of the ticket read directly from the ticketing module: Open | InProgress | Done, empty when there is no ticket or no snapshot yet. */
   TicketStatus: string;
+  /** What the tile of the operator page shows: REPORTED | TICKET_CREATED | IN_PROGRESS; empty = the error is finished (not on the grid). */
+  ButtonState: '' | 'REPORTED' | 'TICKET_CREATED' | 'IN_PROGRESS';
   Version: number;
   Description?: string;
 }
@@ -102,7 +105,7 @@ export interface ErrorEvent {
   ToValue?: string;
 }
 
-export type ErrorAction = 'Acknowledge' | 'StartProgress' | 'Resolve' | 'Reopen' | 'Close' | 'Reject' | 'Cancel';
+export type ErrorAction = 'CreateTicket' | 'Resolve' | 'Cancel';
 
 export interface ValidationError {
   Field: string;
@@ -117,7 +120,7 @@ export type Reason =
   | 'FinalState'
   | 'Conflict'
   | 'NotReporter'
-  | 'InvalidAssignee'
+  | 'HasTicket'
   | 'ErrorCodeInactive'
   | 'ErrorCodeNotAssigned'
   | 'LocationNotFound'
@@ -127,8 +130,3 @@ export type Reason =
   | 'OtherCodeProtected'
   | 'Unavailable'
   | 'Internal';
-
-export interface AssignableUser {
-  UserId: string;
-  DisplayName: string;
-}

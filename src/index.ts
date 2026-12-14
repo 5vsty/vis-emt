@@ -10,7 +10,6 @@ import { Utilities } from './utils/translations';
 
 import { type HasAccessFn, type ModuleConfig } from './types';
 import ReportPage from './components/ReportPage.vue';
-import ErrorListPage from './components/ErrorListPage.vue';
 import ErrorDetail from './components/ErrorDetail.vue';
 import CatalogPage from './components/CatalogPage.vue';
 import ErrorCodeEditor from './components/ErrorCodeEditor.vue';
@@ -60,10 +59,7 @@ const mainMenuEntry = {
   icon: 'icon icon-warning',
 };
 
-const menuItems = [
-  { id: MENU.REPORT, name: 'EMT_MENU_REPORT', priority: 1, componentId: COMPONENT.REPORT, permissionField: EMT_PERMISSIONS.PERMISSIONS.REPORT_ERRORS },
-  { id: MENU.LIST, name: 'EMT_MENU_LIST', priority: 2, componentId: COMPONENT.LIST, permissionField: EMT_PERMISSIONS.PERMISSIONS.MANAGE_ERRORS },
-];
+const menuItems = [{ id: MENU.REPORT, name: 'EMT_MENU_REPORT', priority: 1, componentId: COMPONENT.REPORT, permissionField: EMT_PERMISSIONS.PERMISSIONS.REPORT_ERRORS }];
 
 function addEmtMenuEntry(item: (typeof menuItems)[number]) {
   ConfigStore.addMenuEntry({
@@ -84,8 +80,47 @@ function addEmtMenuEntry(item: (typeof menuItems)[number]) {
   });
 }
 
+/** The access entry that nobody has: an AccessModule permission that no user manager defines. */
+const HIDDEN_MAIN_ENTRY_ACCESS = {
+  Type: 'AccessModule',
+  Access: { moduleID: EMT_PERMISSIONS.MODULE_ID, scopeID: EMT_PERMISSIONS.SCOPE_ID, permissionField: 'Emt-Main-Entry-Hidden' },
+};
+
+type MainMenuEntryState = { access?: unknown[]; menuEntries?: Record<string, unknown> };
+
 /**
- * People who manage errors or the catalog have the error list and the tray entry "Report error"; the menu item EMT > "Report error" is only for
+ * The main entry EMT without any menu item left must not stay in the navigation. The WebApplication cannot remove a main entry (configStore has removeMenuEntry for
+ * items only) and shows it as long as one of the access entries that its items pushed onto it is true for the user. So, while it has no item, its access list is
+ * swapped (in place, the list is the one of the store) for an entry nobody has; the saved list is put back when an item comes back.
+ */
+function createMainEntryVisibility() {
+  let saved: unknown[] | null = null;
+  const mainEntry = () => (store.getters['configStore/getMenuEntry'] as Record<string, MainMenuEntryState> | undefined)?.[MENU.MAIN];
+
+  return {
+    /** Hides the main entry when no item is left under it. */
+    hideWhenEmpty() {
+      const entry = mainEntry();
+      if (entry?.access === undefined || saved !== null || Object.keys(entry.menuEntries ?? {}).length > 0) {
+        return;
+      }
+      saved = [...entry.access];
+      entry.access.splice(0, entry.access.length, HIDDEN_MAIN_ENTRY_ACCESS);
+    },
+    /** Puts the access list back (call before an item is added again). */
+    restore() {
+      const entry = mainEntry();
+      if (entry?.access === undefined || saved === null) {
+        return;
+      }
+      entry.access.splice(0, entry.access.length, ...saved);
+      saved = null;
+    },
+  };
+}
+
+/**
+ * People who manage errors open an error from the Open button of its notification (the error list is gone, FEATURE-2026-007); the menu item EMT > "Report error" is only for
  * reporters, so it is removed for those who manage errors. The plugin API has no remove function, so the action of the WebApplication store is used when it exists
  * (otherwise the item just stays). Nothing is removed while the permissions are not known; a user who is reporter only again gets the item back.
  */
@@ -100,6 +135,7 @@ function hideReportMenuForManagers() {
     return;
   }
 
+  const mainEntryVisibility = createMainEntryVisibility();
   let removed = false;
   /** true: manages (hide), false: reporter only (show), undefined: permissions not known yet. */
   const managesErrors = (): boolean | undefined => {
@@ -109,7 +145,7 @@ function hideReportMenuForManagers() {
     }
     const has = (permission: string) => hasAccess('customizable', EMT_PERMISSIONS.MODULE_ID, EMT_PERMISSIONS.SCOPE_ID, permission);
     const { REPORT_ERRORS, MANAGE_ERRORS } = EMT_PERMISSIONS.PERMISSIONS;
-    // Only the error list replaces the item: somebody who manages the catalog only would be left with a main menu entry without an accessible child.
+    // Only managing errors replaces the item: somebody who manages the catalog only would be left with a main menu entry without an accessible child.
     if (has(MANAGE_ERRORS)) {
       return true;
     }
@@ -122,8 +158,11 @@ function hideReportMenuForManagers() {
       if (manages === true && !removed) {
         removed = true;
         void store.dispatch('configStore/removeMenuEntry', { mainMenuEntry, menuItemId: MENU.REPORT });
+        // The report item was the only one under EMT: the main entry goes with it.
+        mainEntryVisibility.hideWhenEmpty();
       } else if (manages === false && removed) {
         removed = false;
+        mainEntryVisibility.restore();
         // Every re-add pushes the access of the item onto the main entry again (setAccessSettings of the WebApplication); this is accepted.
         addEmtMenuEntry(reportItem);
       }
@@ -148,7 +187,6 @@ export const initialize: Initialize = (api) => {
   registerOverlayComponent();
 
   ConfigStore.addComponent({ id: COMPONENT.REPORT, component: ReportPage });
-  ConfigStore.addComponent({ id: COMPONENT.LIST, component: ErrorListPage });
   ConfigStore.addComponent({ id: COMPONENT.ERROR_DETAIL, component: ErrorDetail });
   ConfigStore.addComponent({ id: COMPONENT.CATALOG, component: CatalogPage });
   ConfigStore.addComponent({ id: COMPONENT.CODE_EDITOR, component: ErrorCodeEditor });
