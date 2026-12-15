@@ -25,12 +25,11 @@ export interface WorkstationPosition {
 export interface WorkstationSummary {
   Id: string;
   Code: string;
+  /** Absent from a backend that does not send it in the summary yet. */
+  Name?: string;
   Active: boolean;
   /** null = not placed on the drawing. */
   Position: WorkstationPosition | null;
-  /** Built by the backend (07 §3.5); '' when not placed. */
-  HallLabel: string;
-  FloorLabel: string;
   /** Ids of the catalog error codes used at the workstation; absent from a backend that does not send them yet. */
   ErrorCodeIds?: string[];
   /** Location of the GroupManager catalog (as in DeviceManager); null = none. Not related to the drawing position. */

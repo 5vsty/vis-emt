@@ -1,4 +1,4 @@
-import type { HallCatalog, PlacementPosition, WorkstationModuleConfig, WorkstationPosition } from './types';
+import type { HallCatalog, PlacementPosition, WorkstationPosition } from './types';
 
 /**
  * Position helpers (05 ADR-004, 07 §3.5, §5.3). The backend does not check geometry; the frontend
@@ -77,23 +77,6 @@ export function getPositionValidity(position: WorkstationPosition | null | undef
     return 'unknown';
   }
   return inside ? 'valid' : 'invalid';
-}
-
-/**
- * Hall / floor label as the backend builds it (07 §3.5, `WorkstationConfig.GetHallLabel/GetFloorLabel`), for a position
- * that is not saved yet (BR-25). Like the backend, an empty label counts as missing, hence `||` and not `??`.
- */
-export function buildLocationLabels(position: WorkstationPosition, config: WorkstationModuleConfig | undefined): { hallLabel: string; floorLabel: string } {
-  const hallLabel = config?.HallLabels?.[position.Hall] || position.Hall;
-  const floorLabel = config?.FloorLabels?.[position.Hall]?.[String(position.Floor)] || position.FloorRange;
-  return { hallLabel, floorLabel };
-}
-
-export function formatLocation(hallLabel: string, floorLabel: string): string {
-  if (hallLabel === '' && floorLabel === '') {
-    return '';
-  }
-  return `${hallLabel} / ${floorLabel}`;
 }
 
 export function samePosition(a: WorkstationPosition | null | undefined, b: WorkstationPosition | null | undefined): boolean {

@@ -42,8 +42,8 @@ const translate = useTranslate();
 const FIELD_LABELS: Record<string, string> = {
   Name: 'WORKSTATION_NAME',
   Active: 'WORKSTATION_COL_ACTIVE',
-  // the drawing position (hall / floor); LocationId is the location of the GroupManager catalog (values = names)
-  Position: 'WORKSTATION_COL_HALL_FLOOR',
+  // the drawing position; LocationId is the location of the GroupManager catalog (values = names)
+  Position: 'WORKSTATION_HISTORY_POSITION',
   LocationId: 'WORKSTATION_LOCATION',
   Description: 'WORKSTATION_DESCRIPTION',
   ErrorCodes: 'WORKSTATION_ERROR_CODES',

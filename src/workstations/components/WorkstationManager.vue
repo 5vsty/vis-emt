@@ -25,13 +25,8 @@
         <FlexButton v-if="canCreate" type="Primary" size="S" icon-type="icon-plus" :text="$translate('WORKSTATION_NEW')" :handle-click="newWorkstation" />
       </template>
 
-      <!-- A position that does not fit the current build: a warning tag "unknown" (BR-12); the reason is its title and is read out. -->
-      <template #cell-HallFloor="{ row }">
-        <template v-if="row.invalid">
-          <FlexTag tone="warning" icon="icon-warning" :text="$translate('WORKSTATION_LOCATION_UNKNOWN')" :title="$translate('WORKSTATION_POSITION_INVALID_IN_BUILD')" />
-          <span class="ws-sr-only">({{ $translate('WORKSTATION_POSITION_INVALID_IN_BUILD') }})</span>
-        </template>
-        <span v-else>{{ row.HallFloor || '-' }}</span>
+      <template #cell-Name="{ row }">
+        <span>{{ row.Name || '-' }}</span>
       </template>
 
       <template #cell-Location="{ row }">
@@ -59,23 +54,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref, type ComputedRef } from 'vue';
+import { computed, ref, type ComputedRef } from 'vue';
 import { FlexButton } from '@fsdev/button';
 import { FlexEmptyState } from '@fsdev/emptystate';
 import { FlexModal } from '@fsdev/overlay';
 import { FlexTable, type FlexTableColumn, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
-import { FlexTag } from '@fsdev/tag';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
 import { WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
-import { closeWorkstationWindows, openWorkstationWindow, requestHallCatalog } from '../hostEvents';
-import { formatLocation, getPositionValidity } from '../position';
+import { closeWorkstationWindows, openWorkstationWindow } from '../hostEvents';
 import { loadWorkstationSnapshot } from '../session';
 import { useConfirmDeleteWorkstation } from '../useConfirmDeleteWorkstation';
 import { useWorkstationPermission } from '../useWorkstationPermission';
 import { openWorkstationModeOnMap } from '../viewMode/workstationModeController';
 import type { SnapshotState } from '../store';
-import type { HallCatalog, WorkstationSummary } from '../types';
+import type { WorkstationSummary } from '../types';
 
 /** Settings > Data Management > Workstations (FR-01): `FlexTable` over the snapshot of the workstation store, no CSV (BR-24). */
 
@@ -87,10 +80,9 @@ const canCreate = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.C
 const canEdit = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.EDIT);
 const canDelete = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.DELETE);
 
-const { getWorkstations, getSnapshotState, getCatalog } = mapGetters<{
+const { getWorkstations, getSnapshotState } = mapGetters<{
   getWorkstations: ComputedRef<WorkstationSummary[]>;
   getSnapshotState: ComputedRef<SnapshotState>;
-  getCatalog: ComputedRef<HallCatalog | null>;
 }>(WORKSTATION_STORE_KEY);
 
 const snapshotState = computed(() => getSnapshotState.value);
@@ -103,20 +95,18 @@ const rows = computed<FlexTableRow[]>(() =>
   getWorkstations.value.map((ws) => ({
     Id: ws.Id,
     Code: ws.Code,
+    // '' from a backend that does not send the name in the summary yet
+    Name: ws.Name ?? '',
     // name of the GroupManager location, resolved by the backend; '' when none or no longer resolvable
     Location: ws.LocationName ?? '',
-    HallFloor: formatLocation(ws.HallLabel, ws.FloorLabel),
     Active: String(ws.Active),
-    // BR-12: a placed workstation whose position does not fit the current build
-    invalid: ws.Position !== null && getPositionValidity(ws.Position, getCatalog.value) === 'invalid',
   })),
 );
 
 const columns = computed<FlexTableColumn[]>(() => [
   { key: 'Code', label: translate('WORKSTATION_COL_CODE'), sortable: true },
+  { key: 'Name', label: translate('WORKSTATION_COL_NAME'), sortable: true },
   { key: 'Location', label: translate('WORKSTATION_LOCATION'), sortable: true, filterable: true },
-  // Sorted and filtered by the "Hall / floor" text: a list filter of FlexTable matches the value of the column itself.
-  { key: 'HallFloor', label: translate('WORKSTATION_COL_HALL_FLOOR'), sortable: true, filterable: true },
   {
     key: 'Active',
     label: translate('WORKSTATION_COL_ACTIVE'),
@@ -161,27 +151,11 @@ function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
     confirmDelete.ask(String(row.Id), String(row.Code ?? ''), closeWorkstationWindows);
   }
 }
-
-/*
- * Hall catalog for the "invalid position" warning of the table (BR-12): asked for each time the page is shown
- * (07 §5.2: only here and when the map shows Standard, not at plugin start; Visualization keeps no cache for us).
- * Positions are set on the map only ("Create" / "Open in Visualization").
- */
-onMounted(requestHallCatalog);
-onActivated(requestHallCatalog);
 </script>
 
 <style scoped>
 /* No padding: the table runs edge to edge in the page. */
 .ws-page {
   padding: 0;
-}
-.ws-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 </style>

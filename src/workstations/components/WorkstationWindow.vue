@@ -75,7 +75,8 @@
             </EmtField>
 
             <!--
-              Drawing position: no hall / floor field in the form any more (the map shows it). Settings: "Open in Visualization" (FR-03).
+              Drawing position: no hall / floor field in the form any more (the map shows it). Settings: "Open in Visualization" (FR-03):
+              the map shows the workstation and the next click there is saved as its position, without a form on the map (2026-12-15).
               Map (mode): "Change position", then a click on the map moves the point (ADR-015); a new workstation needs no button. No picker (RV-15).
               A position error is shown with the general notices above.
             -->
@@ -561,12 +562,16 @@ function startChangePosition() {
   changePosition(props.workstationId);
 }
 
-/** Settings: go to the Visualization page in Standard (the window closes) and open this workstation's form there. */
+/**
+ * Settings: go to the Visualization page in Standard (the window closes), bring this workstation into view and let the
+ * next click on the map set its position (saved at once; Escape keeps the old one). No form opens on the map.
+ */
 function openInVisualization() {
   if (busy.value) {
     return;
   }
-  openWorkstationModeOnMap(isNew.value ? {} : { editWorkstationId: props.workstationId });
+  // the stored position as loaded here: the map does not depend on the workstation snapshot of the store
+  openWorkstationModeOnMap(isNew.value ? {} : { moveWorkstationId: props.workstationId, position: detail.value?.Position ?? null });
 }
 
 /**

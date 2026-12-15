@@ -10,8 +10,8 @@ import type { MapContext, PlacementClientEndReason, PlacementEntry, PlacementRej
  * (`WORKSTATION_MAP_VIEW_MODE`), the map has no "Add workstation" button and markers cannot be clicked. Creating
  * and changing a workstation start in Settings > Workstations; the flows themselves are unchanged:
  * - Settings "Create" ⇒ map page in Standard ⇒ placement step ⇒ form with the picked point.
- * - Settings "Open in Visualization" of a workstation ⇒ map page in Standard ⇒ its form, its position in view;
- *   "Change position" of that form ⇒ every click on the map moves its point until the form closes.
+ * - Settings "Open in Visualization" of a workstation ⇒ map page in Standard ⇒ its position in view and a placement
+ *   step for it right away, no form (2026-12-15): the clicked point is saved at once; Escape keeps the old position.
  * - Standard shown (`inMode`): markers on, catalog request. Left (other mode, map page left): cancel the placement
  *   step, close the form, markers off.
  */
@@ -56,10 +56,11 @@ export interface WorkstationModeState {
    */
   addOnEnter: { sessionId: string; changeSent: boolean } | null;
   /**
-   * Settings "Open in Visualization" of an existing workstation: open its form as soon as the map shows Standard.
-   * Same life cycle as `addOnEnter`.
+   * Settings "Open in Visualization" of an existing workstation: bring it into view and start its placement step
+   * (`sessionId`) as soon as the map shows Standard. `position`: the stored one as the window loaded it (null = take
+   * it from the store). Same life cycle as `addOnEnter`.
    */
-  editOnEnter: { workstationId: string; changeSent: boolean } | null;
+  moveOnEnter: { workstationId: string; sessionId: string; position: WorkstationPosition | null; changeSent: boolean } | null;
 }
 
 export type WorkstationModeEvent =
@@ -73,9 +74,10 @@ export type WorkstationModeEvent =
   | { type: 'formClosed'; formId: number }
   /**
    * Settings: "Open in Visualization" / "Create" (the page switch itself is done by the controller). `addSessionId`: also start
-   * the placement step of a new workstation; `editWorkstationId`: also open the form of that workstation.
+   * the placement step of a new workstation; `moveWorkstationId` + `moveSessionId`: also bring that workstation into view
+   * and start its placement step (the clicked point is saved at once); `movePosition`: its stored position as the window has it.
    */
-  | { type: 'enterModeRequested'; addSessionId?: string; editWorkstationId?: string }
+  | { type: 'enterModeRequested'; addSessionId?: string; moveWorkstationId?: string; moveSessionId?: string; movePosition?: WorkstationPosition | null }
   /** Push `Deleted` (BR-31 (c), AC-95 (ii)). */
   | { type: 'subjectDeleted'; workstationId: string };
 
@@ -89,8 +91,10 @@ export type WorkstationModeEffect =
   | { type: 'cancelPicking'; sessionId: string }
   /** The open form of a new workstation takes this point (not saved yet). */
   | { type: 'repositionForm'; formId: number; position: WorkstationPosition }
-  /** Bring the stored position of this workstation into view (nothing when it has none). */
-  | { type: 'focusWorkstation'; workstationId: string }
+  /** Bring the stored position of this workstation into view (`position`, or the one in the store when null; nothing when it has none). */
+  | { type: 'focusWorkstation'; workstationId: string; position: WorkstationPosition | null }
+  /** Save this point as the position of the workstation right away (placement step from Settings, no form). */
+  | { type: 'savePosition'; workstationId: string; position: WorkstationPosition }
   /** Translation key of a short notice to the user. */
   | { type: 'notify'; key: string };
 
@@ -111,7 +115,7 @@ export function initialWorkstationModeState(permissions: ModePermissions = { rea
     closeOnReturn: false,
     enterModeOnActive: false,
     addOnEnter: null,
-    editOnEnter: null,
+    moveOnEnter: null,
   };
 }
 
@@ -172,11 +176,11 @@ function settle(state: WorkstationModeState, effects: WorkstationModeEffect[]): 
         if (next.addOnEnter !== null) {
           next = { ...next, addOnEnter: { ...next.addOnEnter, changeSent: true } };
         }
-        if (next.editOnEnter !== null) {
-          next = { ...next, editOnEnter: { ...next.editOnEnter, changeSent: true } };
+        if (next.moveOnEnter !== null) {
+          next = { ...next, moveOnEnter: { ...next.moveOnEnter, changeSent: true } };
         }
       } else {
-        next = { ...next, addOnEnter: null, editOnEnter: null };
+        next = { ...next, addOnEnter: null, moveOnEnter: null };
       }
     }
   }
@@ -185,14 +189,15 @@ function settle(state: WorkstationModeState, effects: WorkstationModeEffect[]): 
     const sessionId = next.addOnEnter.sessionId;
     next = startAdd({ ...next, addOnEnter: null }, effects, sessionId);
   }
-  if (next.editOnEnter !== null && !next.enterModeOnActive && next.inMode) {
-    // Settings "Open in Visualization" of a workstation: the map now shows Standard ⇒ its form and its position in
-    // view (once; the page switch keeps the pan/zoom of the map).
-    const workstationId = next.editOnEnter.workstationId;
-    next = { ...next, editOnEnter: null };
+  if (next.moveOnEnter !== null && !next.enterModeOnActive && next.inMode) {
+    // Settings "Open in Visualization" of a workstation: the map now shows Standard ⇒ its position in view, then its
+    // placement step (once; no form). Focus first: Visualization ignores MAP_FOCUS while a placement step runs.
+    const { workstationId, sessionId, position } = next.moveOnEnter;
+    next = { ...next, moveOnEnter: null };
     if (next.picking === null && next.permissions.read) {
-      next = openForm(closeEverything(next, effects), effects, workstationId, null);
-      effects.push({ type: 'focusWorkstation', workstationId });
+      next = closeEverything(next, effects);
+      effects.push({ type: 'focusWorkstation', workstationId, position });
+      next = startMove(next, effects, sessionId, workstationId);
     }
   }
   return next;
@@ -207,9 +212,9 @@ function onMapContext(state: WorkstationModeState, ctx: MapContext, effects: Wor
     // Settings "Create" waited for Standard, but the map page was left or another mode is shown.
     next = { ...next, addOnEnter: null };
   }
-  if (next.editOnEnter !== null && next.editOnEnter.changeSent && (!ctx.active || (!inMode && ctx.statusMode !== state.ctx?.statusMode))) {
-    // Same for the form of a workstation asked for from Settings.
-    next = { ...next, editOnEnter: null };
+  if (next.moveOnEnter !== null && next.moveOnEnter.changeSent && (!ctx.active || (!inMode && ctx.statusMode !== state.ctx?.statusMode))) {
+    // Same for the placement step of a workstation asked for from Settings.
+    next = { ...next, moveOnEnter: null };
   }
 
   if (ctx.active && next.closeOnReturn) {
@@ -247,6 +252,18 @@ function startAdd(state: WorkstationModeState, effects: WorkstationModeEffect[],
 }
 
 /**
+ * Placement step of an existing workstation without a form (Settings "Open in Visualization", Edit): the confirmed
+ * point is saved at once (`savePosition`); Escape ends it without a change. The controller fills in the banner label.
+ */
+function startMove(state: WorkstationModeState, effects: WorkstationModeEffect[], sessionId: string, workstationId: string): WorkstationModeState {
+  if (!state.inMode || state.picking !== null || !state.permissions.read || !state.permissions.edit || !state.dataAvailable) {
+    return state;
+  }
+  effects.push({ type: 'startPicking', sessionId, entry: 'move', subject: { id: workstationId, label: '' }, requires: 'edit' });
+  return { ...state, picking: { sessionId, entry: 'move', workstationId, repositionFormId: null } };
+}
+
+/**
  * Placement step bound to the open form (state.formId) of a new workstation (`workstationId` null, Create) or of
  * an existing one (Edit): each point moves the form's point; nothing is saved before the form's Save. For an
  * existing workstation the controller fills in the banner label and the current position.
@@ -274,6 +291,11 @@ function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationM
     if (confirmed && next.inMode && next.formOpen && next.formId === picking.repositionFormId) {
       effects.push({ type: 'repositionForm', formId: picking.repositionFormId, position: event.position as WorkstationPosition });
       next = startReposition(next, effects, event.nextSessionId, picking.workstationId);
+    }
+  } else if (picking.workstationId !== null) {
+    // Existing workstation from Settings "Open in Visualization" (no form): the clicked point is saved right away.
+    if (confirmed) {
+      effects.push({ type: 'savePosition', workstationId: picking.workstationId, position: event.position as WorkstationPosition });
     }
   } else if (confirmed && next.inMode) {
     // New workstation: form with the picked position (not saved yet).
@@ -334,7 +356,10 @@ export function reduceWorkstationMode(state: WorkstationModeState, event: Workst
         ...state,
         enterModeOnActive: true,
         addOnEnter: event.addSessionId !== undefined && state.permissions.create ? { sessionId: event.addSessionId, changeSent: false } : null,
-        editOnEnter: event.editWorkstationId !== undefined && event.editWorkstationId !== '' ? { workstationId: event.editWorkstationId, changeSent: false } : null,
+        moveOnEnter:
+          event.moveWorkstationId !== undefined && event.moveWorkstationId !== '' && event.moveSessionId !== undefined
+            ? { workstationId: event.moveWorkstationId, sessionId: event.moveSessionId, position: event.movePosition ? { ...event.movePosition } : null, changeSent: false }
+            : null,
       };
       break;
 
