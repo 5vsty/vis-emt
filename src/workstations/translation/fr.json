@@ -22,6 +22,8 @@
   "WORKSTATION_SECTION_GENERAL": "Général",
   "WORKSTATION_SECTION_ERROR_DATA": "Code d'erreur",
   "WORKSTATION_ERROR_CODES": "Codes d'erreur",
+  "WORKSTATION_ERROR_CODES_COUNT": "%count% sur %max% maximum sélectionnés",
+  "WORKSTATION_ERROR_CODES_TOO_MANY": "Un poste peut avoir au maximum 8 codes d'erreur.",
   "WORKSTATION_ERROR_CODE_INACTIVE": "(inactif)",
   "WORKSTATION_ERROR_CODE_REMOVED": "Code d'erreur supprimé",
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Un code d'erreur est inconnu ou inactif.",

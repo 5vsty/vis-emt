@@ -58,8 +58,13 @@ export function hashPassword(password: string, salt: string = uuidv4()): { Passw
   return { Password: sha256Hex(password + salt), Salt: salt };
 }
 
-/** The funcAddUser of a login-only account (no name, one credential, no group). */
+/**
+ * The funcAddUser of a login-only account (no name, one credential, no group). The login is sent twice, because the two versions of
+ * UserManager read it from different places and refuse or ignore the other: at the top (develop, all three keys required) and in
+ * Credentials (since the Credentials schema, which does not read the keys at the top).
+ */
 export function buildAddUserMessage(userId: string, login: string, password: string, salt?: string): Record<string, unknown> {
+  const credential = { Alias: login, ...hashPassword(password, salt) };
   return {
     ID: WORKSTATION_ACCOUNT.USER_MANAGER_MESSAGE_ID,
     funcAddUser: userId,
@@ -68,7 +73,8 @@ export function buildAddUserMessage(userId: string, login: string, password: str
     Email: '',
     Groups: [],
     AccountType: WORKSTATION_ACCOUNT.ACCOUNT_TYPE,
-    Credentials: [{ Alias: login, ...hashPassword(password, salt) }],
+    ...credential,
+    Credentials: [credential],
   };
 }
 

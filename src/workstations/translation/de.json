@@ -22,6 +22,8 @@
   "WORKSTATION_SECTION_GENERAL": "Allgemein",
   "WORKSTATION_SECTION_ERROR_DATA": "Fehlercode",
   "WORKSTATION_ERROR_CODES": "Fehlercodes",
+  "WORKSTATION_ERROR_CODES_COUNT": "%count% von höchstens %max% ausgewählt",
+  "WORKSTATION_ERROR_CODES_TOO_MANY": "Ein Arbeitsplatz darf höchstens 8 Fehlercodes haben.",
   "WORKSTATION_ERROR_CODE_INACTIVE": "(inaktiv)",
   "WORKSTATION_ERROR_CODE_REMOVED": "Gelöschter Fehlercode",
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Ein Fehlercode ist unbekannt oder inaktiv.",

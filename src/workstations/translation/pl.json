@@ -22,6 +22,8 @@
   "WORKSTATION_SECTION_GENERAL": "Ogólne",
   "WORKSTATION_SECTION_ERROR_DATA": "Kod błędu",
   "WORKSTATION_ERROR_CODES": "Kody błędów",
+  "WORKSTATION_ERROR_CODES_COUNT": "Wybrano %count% z maks. %max%",
+  "WORKSTATION_ERROR_CODES_TOO_MANY": "Stanowisko może mieć maks. 8 kodów błędów.",
   "WORKSTATION_ERROR_CODE_INACTIVE": "(nieaktywny)",
   "WORKSTATION_ERROR_CODE_REMOVED": "Usunięty kod błędu",
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Kod błędu jest nieznany lub nieaktywny.",

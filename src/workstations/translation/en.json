@@ -22,6 +22,8 @@
   "WORKSTATION_SECTION_GENERAL": "General",
   "WORKSTATION_SECTION_ERROR_DATA": "Error code",
   "WORKSTATION_ERROR_CODES": "Error codes",
+  "WORKSTATION_ERROR_CODES_COUNT": "%count% of at most %max% selected",
+  "WORKSTATION_ERROR_CODES_TOO_MANY": "A workstation may have at most 8 error codes.",
   "WORKSTATION_ERROR_CODE_INACTIVE": "(inactive)",
   "WORKSTATION_ERROR_CODE_REMOVED": "Removed error code",
   "WORKSTATION_ERROR_CODE_UNKNOWN": "An error code is unknown or inactive.",

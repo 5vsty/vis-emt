@@ -110,9 +110,10 @@
             <!--
               Error codes of the EMT catalog used at this workstation: a select of @fsdev/input whose flyout holds a filter field and a
               FlexMultiselectList ("Select all" on top). The closed field shows the chosen codes as text. With a filter active, only the
-              visible rows change; chosen codes that are filtered out stay chosen.
+              visible rows change; chosen codes that are filtered out stay chosen. At most WORKSTATION_LIMITS.ERROR_CODES_MAX codes: then the
+              other rows are locked; "Select all" is only there when the whole list fits into the limit.
             -->
-            <EmtField :id="ids.errorCodes" inline :label="$translate('WORKSTATION_ERROR_CODES')" :error="fieldError('ErrorCodeIds')">
+            <EmtField :id="ids.errorCodes" inline :label="$translate('WORKSTATION_ERROR_CODES')" :error="fieldError('ErrorCodeIds')" :hint="errorCodesHint">
               <template #default="{ describedBy }">
                 <FlexInput
                   :id="ids.errorCodes"
@@ -130,6 +131,8 @@
                     <FlexMultiselectList
                       :options="errorCodeFilter.visibleOptions.value"
                       :model-value="errorCodeFilter.visibleSelected(value)"
+                      :select-all="errorCodeOptions.length <= WORKSTATION_LIMITS.ERROR_CODES_MAX"
+                      :item-props="errorCodeRowProps"
                       @update:model-value="setValue(errorCodeFilter.merge(value, $event))"
                     />
                   </template>
@@ -403,8 +406,24 @@ const errorCodesDisplay = computed(() => (form.ErrorCodeIds.length === 0 ? '' : 
 /** Filter of the error code flyout: matches the shown name (code and title). */
 const errorCodeFilter = useMultiselectFilter(errorCodeOptions);
 
+const errorCodesHint = computed(() =>
+  translate('WORKSTATION_ERROR_CODES_COUNT').replace('%count%', String(form.ErrorCodeIds.length)).replace('%max%', String(WORKSTATION_LIMITS.ERROR_CODES_MAX)),
+);
+
+/** Locks the look of the rows that cannot be added any more; FlexMultiselectList has no disabled option, setErrorCodes refuses the click. */
+function errorCodeRowProps(option: { value: unknown }): Record<string, unknown> {
+  const locked = form.ErrorCodeIds.length >= WORKSTATION_LIMITS.ERROR_CODES_MAX && !form.ErrorCodeIds.includes(String(option.value));
+  return locked ? { 'aria-disabled': true, style: { opacity: 0.4, cursor: 'not-allowed' } } : {};
+}
+
+/** Never adds beyond the limit; taking codes out always works, also for a workstation that has more from before the limit. */
 function setErrorCodes(value: unknown) {
-  form.ErrorCodeIds = Array.isArray(value) ? value.map((id) => String(id)) : [];
+  const codeIds = Array.isArray(value) ? value.map((id) => String(id)) : [];
+  if (codeIds.length > WORKSTATION_LIMITS.ERROR_CODES_MAX && codeIds.length >= form.ErrorCodeIds.length) {
+    return;
+  }
+  form.ErrorCodeIds = codeIds;
+  validationErrors.value = validationErrors.value.filter((error) => error.Field !== 'ErrorCodeIds');
   dirty.value = true;
 }
 
@@ -683,6 +702,9 @@ function validate(): WorkstationValidationError[] {
   }
   if (form.Description.trim().length > WORKSTATION_LIMITS.DESCRIPTION_MAX) {
     errors.push({ Field: 'Description', MessageKey: 'WORKSTATION_DESCRIPTION_TOO_LONG' });
+  }
+  if (form.ErrorCodeIds.length > WORKSTATION_LIMITS.ERROR_CODES_MAX) {
+    errors.push({ Field: 'ErrorCodeIds', MessageKey: 'WORKSTATION_ERROR_CODES_TOO_MANY' });
   }
   return errors;
 }

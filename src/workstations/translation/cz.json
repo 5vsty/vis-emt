@@ -22,6 +22,8 @@
   "WORKSTATION_SECTION_GENERAL": "Obecné",
   "WORKSTATION_SECTION_ERROR_DATA": "Chybový kód",
   "WORKSTATION_ERROR_CODES": "Chybové kódy",
+  "WORKSTATION_ERROR_CODES_COUNT": "Vybráno %count% z nejvýše %max%",
+  "WORKSTATION_ERROR_CODES_TOO_MANY": "Pracoviště smí mít nejvýše 8 chybových kódů.",
   "WORKSTATION_ERROR_CODE_INACTIVE": "(neaktivní)",
   "WORKSTATION_ERROR_CODE_REMOVED": "Odstraněný chybový kód",
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Chybový kód je neznámý nebo neaktivní.",

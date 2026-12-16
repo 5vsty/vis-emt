@@ -154,6 +154,7 @@ export const WORKSTATION_HOST_EVENTS = {
 export const WORKSTATION_LIMITS = {
   NAME_MAX: 100,
   DESCRIPTION_MAX: 1000,
+  ERROR_CODES_MAX: 8,
 } as const;
 
 /** Request timeout in milliseconds; a request without answer resolves as Reason Unavailable. */
