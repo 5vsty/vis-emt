@@ -29,7 +29,6 @@
   "WORKSTATION_ERROR_CODE_UNKNOWN": "An error code is unknown or inactive.",
   "WORKSTATION_CODE_SECTION": "Workstations",
   "WORKSTATION_CODE_SELECT": "Workstations that use this error code",
-  "WORKSTATION_CODE_ADD_HINT": "When you save, a newly selected workstation gets this error code and a deselected one loses it.",
   "WORKSTATION_CODE_SAVE_FAILED": "The error code was saved, but these workstations could not be updated: %workstations%. Check the selection and save again.",
   "WORKSTATION_SECTION_USER": "User",
   "WORKSTATION_CURRENT_USER": "Current user",

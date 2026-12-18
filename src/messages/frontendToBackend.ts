@@ -35,6 +35,12 @@ export interface IFuncCancelError {
   Text: string;
 }
 
+/** "Acknowledge all" of the operator page (FEATURE-2026-008, 1.3): closes the active errors of the user without a ticket. */
+export interface IFuncAcknowledgeAllErrors {
+  ID: typeof ID;
+  funcAcknowledgeAllErrors: string;
+}
+
 /** Closes an active error as resolved (manager); the reason is optional. */
 export interface IFuncResolveError {
   ID: typeof ID;
@@ -79,4 +85,5 @@ export interface IFuncDeleteErrorCode {
   ErrorCodeId: string;
 }
 
-export type frontendToBackendMessage = IFuncGetReportFormData | IFuncSubmitError | IFuncGetMyErrors | IFuncCancelError | IFuncResolveError | IFuncGetErrorDetail | IFuncGetErrorCodes | IFuncSaveErrorCode | IFuncDeleteErrorCode;
+export type frontendToBackendMessage =
+  IFuncGetReportFormData | IFuncSubmitError | IFuncGetMyErrors | IFuncCancelError | IFuncAcknowledgeAllErrors | IFuncResolveError | IFuncGetErrorDetail | IFuncGetErrorCodes | IFuncSaveErrorCode | IFuncDeleteErrorCode;

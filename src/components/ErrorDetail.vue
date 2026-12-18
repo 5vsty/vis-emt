@@ -1,61 +1,69 @@
 <template>
-  <!-- SPIKE: only the controls of ai-controls, no own styles (rows = FlexDetailPropertyRow, layout = FlexStack). -->
-  <!-- gap none: FlexBox keeps 12px to the next box itself. -->
-  <FlexStack gap="none" :aria-label="$translate('EMT_DETAIL')">
+  <!--
+    Sections in FlexBox, the rows of a section one under the other with 8px between them, in the small size of the control (FlexDetailPropertyRow size s:
+    24px rows, small muted label; feedback 2026-12-17). The sections scroll; the actions are docked at the bottom of the right sheet (it is a right sheet).
+    FlexBox keeps 12px to the next box itself.
+  -->
+  <section class="emt-detail" :aria-label="$translate('EMT_DETAIL')">
     <!--
       The title is in the header of the right sheet (headerTitle of the opener). The shell cannot change it after the window is open,
       so what the title used to say is a row now: the number for a manager; the name of the problem for the reporter, unless it is the title already.
       The reporter's view carries no numbers and codes.
     -->
     <template v-if="error !== undefined">
-      <FlexCallout v-if="actionError !== ''" tone="error" icon="icon-warning">{{ actionError }}</FlexCallout>
-      <FlexBox :label="$translate('EMT_SECTION_GENERAL')" :initial-expanded="true">
-        <FlexStack gap="none">
-          <FlexDetailPropertyRow v-if="!readOnly" :label="$translate('EMT_COL_ERROR_NUMBER')" :value="error.ErrorNumber" />
-          <FlexDetailPropertyRow v-else-if="headerTitle !== error.CodeTitle" :label="$translate('EMT_REPORT_CONFIRM_ERROR')" :value="error.CodeTitle" />
-          <FlexDetailPropertyRow :label="$translate('EMT_COL_STATUS')">
-            <template #value><FlexTag :tone="statusTone(error.Status)" :text="$translate('EMT_STATUS_' + error.Status)" /></template>
-          </FlexDetailPropertyRow>
-          <template v-if="!readOnly">
-            <FlexDetailPropertyRow :label="$translate('EMT_COL_SEVERITY')" :value="$translate('EMT_SEVERITY_' + error.Severity)" />
-            <FlexDetailPropertyRow :label="$translate('EMT_COL_ERROR_CODE')" :value="`${error.ErrorCode} - ${error.CodeTitle}`" />
-          </template>
-          <FlexDetailPropertyRow v-if="workstationText" :label="$translate('EMT_COL_WORKSTATION')" :value="workstationText" />
-          <FlexDetailPropertyRow v-else-if="error.LocationPath" :label="$translate('EMT_COL_LOCATION')" :value="error.LocationPath" />
-          <FlexDetailPropertyRow v-if="!readOnly" :label="$translate('EMT_COL_REPORTER')" :value="error.ReporterName" />
-          <!-- The ticket and its status are read directly from the ticketing module (the status is empty without a snapshot: the row shows a dash). -->
-          <template v-if="!readOnly && error.TicketNumber">
-            <FlexDetailPropertyRow :label="$translate('EMT_COL_TICKET')" :value="error.TicketNumber" />
-            <FlexDetailPropertyRow :label="$translate('EMT_COL_TICKET_STATUS')" :value="ticketStatusText" />
-          </template>
-          <FlexDetailPropertyRow :label="$translate('EMT_COL_REPORTED_AT')" :value="formatDateTime(error.ReportedAt)" />
-          <!-- The description of the error code (the catalog, current), else the own text of an error of an earlier version; empty shows a dash.
-               SPIKE: the row shows the text on one paragraph (line breaks of the text are not kept without an own style). -->
-          <FlexDetailPropertyRow :label="$translate('EMT_DESCRIPTION')" :value="description" />
-        </FlexStack>
-      </FlexBox>
+      <div class="emt-detail__body">
+        <div v-if="actionError !== ''" class="emt-detail__notices">
+          <FlexCallout tone="error" icon="icon-warning">{{ actionError }}</FlexCallout>
+        </div>
+        <FlexBox :label="$translate('EMT_SECTION_GENERAL')" :initial-expanded="true">
+          <div class="emt-detail__rows">
+            <FlexDetailPropertyRow size="s" v-if="!readOnly" :label="$translate('EMT_COL_ERROR_NUMBER')" :value="error.ErrorNumber" />
+            <FlexDetailPropertyRow size="s" v-else-if="headerTitle !== error.CodeTitle" :label="$translate('EMT_REPORT_CONFIRM_ERROR')" :value="error.CodeTitle" />
+            <FlexDetailPropertyRow size="s" :label="$translate('EMT_COL_STATUS')">
+              <template #value><FlexTag :tone="statusTone(error.Status)" :text="$translate('EMT_STATUS_' + error.Status)" /></template>
+            </FlexDetailPropertyRow>
+            <template v-if="!readOnly">
+              <FlexDetailPropertyRow size="s" :label="$translate('EMT_COL_SEVERITY')" :value="$translate('EMT_SEVERITY_' + error.Severity)" />
+              <FlexDetailPropertyRow size="s" :label="$translate('EMT_COL_ERROR_CODE')" :value="`${error.ErrorCode} - ${error.CodeTitle}`" />
+            </template>
+            <FlexDetailPropertyRow size="s" v-if="workstationText" :label="$translate('EMT_COL_WORKSTATION')" :value="workstationText" />
+            <FlexDetailPropertyRow size="s" v-else-if="error.LocationPath" :label="$translate('EMT_COL_LOCATION')" :value="error.LocationPath" />
+            <FlexDetailPropertyRow size="s" v-if="!readOnly" :label="$translate('EMT_COL_REPORTER')" :value="error.ReporterName" />
+            <!-- The ticket and its status are read directly from the ticketing module (the status is empty without a snapshot: the row shows a dash). -->
+            <template v-if="!readOnly && error.TicketNumber">
+              <FlexDetailPropertyRow size="s" :label="$translate('EMT_COL_TICKET')" :value="error.TicketNumber" />
+              <FlexDetailPropertyRow size="s" :label="$translate('EMT_COL_TICKET_STATUS')" :value="ticketStatusText" />
+            </template>
+            <FlexDetailPropertyRow size="s" :label="$translate('EMT_COL_REPORTED_AT')" :value="formatDateTime(error.ReportedAt)" />
+            <!-- The description of the error code (the catalog, current), else the own text of an error of an earlier version; without a text the slot is left out, so that the row shows a dash. -->
+            <FlexDetailPropertyRow size="s" :label="$translate('EMT_DESCRIPTION')">
+              <template v-if="description !== ''" #value
+                ><span class="emt-detail__pre">{{ description }}</span></template
+              >
+            </FlexDetailPropertyRow>
+          </div>
+        </FlexBox>
 
-      <FlexBox v-if="hasProcessing" :label="$translate('EMT_SECTION_PROCESSING')" :initial-expanded="true">
-        <FlexStack gap="s">
-          <!--
-            A manager creates the ticket here (ticketing module, docs/TICKETING-INTEGRATION-PLAN.md) and chooses the assignee in its draft, or closes the error
-            (the reason is optional). Nothing else: no status buttons, no assignee, no severity, no note, no cancel (cancelling is the reporter's, on the tile).
-          -->
-          <FlexStack v-if="(showCreateTicket && canCreateTicket()) || canResolve" direction="row" gap="s" wrap>
-            <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" icon-type="icon-ticket_add" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
-            <FlexButton v-if="canResolve" type="Secondary" size="M" icon-type="icon-check" :text="$translate('EMT_CLOSE_ERROR')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openResolve" />
-          </FlexStack>
-          <FlexCallout v-if="showCreateTicket && !canCreateTicket()" tone="info" icon="icon-info">{{ $translate('EMT_CREATE_TICKET_SOON') }}</FlexCallout>
-        </FlexStack>
-      </FlexBox>
+        <!-- Without the ticketing module the section only says that tickets come later; the actions themselves are in the footer. -->
+        <FlexBox v-if="showCreateTicket && !canCreateTicket()" :label="$translate('EMT_SECTION_PROCESSING')" :initial-expanded="true">
+          <FlexCallout tone="info" icon="icon-info">{{ $translate('EMT_CREATE_TICKET_SOON') }}</FlexCallout>
+        </FlexBox>
 
-      <!-- Closed at first: a long history must not push the rest out of the window. The newest entry first.
-           SPIKE: one property row per entry (event; date; who, change and note as the description) instead of the own history layout. -->
-      <FlexBox :label="$translate('EMT_HISTORY')" :initial-expanded="false">
-        <FlexStack v-if="eventsNewestFirst.length > 0" gap="none">
-          <FlexDetailPropertyRow v-for="event in eventsNewestFirst" :key="event.Seq" :label="$translate('EMT_EVENT_' + event.EventType)" :value="formatDateTime(event.At)" :description="historyText(event)" />
-        </FlexStack>
-      </FlexBox>
+        <!-- Closed at first: a long history must not push the rest out of the window. The newest entry first, drawn as the history of the workstation window. -->
+        <FlexBox :label="$translate('EMT_HISTORY')" :initial-expanded="false">
+          <ErrorHistory :events="eventsNewestFirst" />
+        </FlexBox>
+      </div>
+
+      <!--
+        Docked at the bottom of the right sheet (feedback 2026-12-17). A manager creates the ticket here (ticketing module, docs/TICKETING-INTEGRATION-PLAN.md)
+        and chooses the assignee in its draft, or closes the error (the reason is optional). Nothing else: no status buttons, no assignee, no severity, no note,
+        no cancel (cancelling is the reporter's, on the tile).
+      -->
+      <div v-if="hasActions" class="emt-detail__footer">
+        <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" icon-type="icon-ticket_add" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
+        <FlexButton v-if="canResolve" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CLOSE_ERROR')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openResolve" />
+      </div>
     </template>
 
     <!-- Closing the error asks once; the reason is optional (FlexModal, confirmation configuration, the field is its body). -->
@@ -71,13 +79,13 @@
       @close="resolveOpen = false"
     >
       <FlexStack gap="xs">
-        <FlexLabel :for="actionFieldId" :text="$translate('EMT_ACTION_TEXT')" block />
+        <FlexLabel class="emt-detail__field-label" :for="actionFieldId" :text="$translate('EMT_ACTION_TEXT')" block />
         <FlexInput :id="actionFieldId" v-model="actionText" type="textarea" :rows="3" />
         <!-- A refusal of the backend (also a version conflict) is told here; the typed reason stays and the dialog stays open. -->
         <FlexCallout v-if="resolveError !== ''" tone="error" icon="icon-warning">{{ resolveError }}</FlexCallout>
       </FlexStack>
     </FlexModal>
-  </FlexStack>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -100,6 +108,7 @@ import { formatDateTime, useTranslate } from '@/utils/format';
 import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorAction, ErrorEvent, ErrorSummary } from '@/types';
 import { statusTone } from '@/utils/statusTone';
+import ErrorHistory from './ErrorHistory.vue';
 
 /** Opened as adaptive window from the Open button of a notification; the props are the window's Options. */
 const props = withDefaults(
@@ -145,19 +154,14 @@ const showCreateTicket = computed(() => !props.readOnly && canManage.value && al
 const canResolve = computed(() => !props.readOnly && canManage.value && allowedActions.value.includes('Resolve'));
 /** The newest entry first: the history is for looking back, what happened last is what one wants to see. */
 const eventsNewestFirst = computed(() => [...events.value].sort((a, b) => b.At - a.At || b.Seq - a.Seq));
-const hasProcessing = computed(() => showCreateTicket.value || canResolve.value);
+/** The footer is shown only when it holds a button. */
+const hasActions = computed(() => (showCreateTicket.value && canCreateTicket()) || canResolve.value);
 /** The current status of the ticket (read directly from the ticketing module); empty when it is not known. */
 const ticketStatusText = computed(() => (error.value?.TicketStatus ? translate('EMT_TICKET_STATUS_' + error.value.TicketStatus) : ''));
 /** The name of the workstation of the error as it was when it was reported (its code if it had no name); empty for an error without one. It replaces the place row. */
 const workstationText = computed(() => error.value?.WorkstationName || error.value?.WorkstationCode || '');
 /** The description of the error code (current), else the own text of an error of an earlier version. */
 const description = computed(() => codeDescription.value || error.value?.Description || '');
-
-/** Description of a history row: who, the change (new ← old) and the note, in that order. */
-function historyText(event: ErrorEvent): string {
-  const change = event.FromValue || event.ToValue ? `${event.ToValue ?? ''} ← ${event.FromValue ?? ''}` : '';
-  return [event.UserName, change, event.Text].filter((part) => part !== undefined && part !== null && part !== '').join(' · ');
-}
 
 /** Opens the pre-filled ticket draft of the ticketing module; the manager chooses the assignee there. */
 function openTicketDraft() {
@@ -249,3 +253,54 @@ watch(
   },
 );
 </script>
+
+<style scoped>
+/* The window fills the height of the panel of the right sheet: the sections scroll, the actions stay docked at the bottom. */
+.emt-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.emt-detail__body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/*
+ * The label of the reason (feedback 2026-12-17): the label size of the AMF controls (13.3px, as the floating label of FlexInput and the small rows of
+ * FlexDetailPropertyRow) in the muted colour of those rows, like the fields of the error code window (EmtField size s). On the root of FlexLabel, as its rules allow.
+ */
+.emt-detail__field-label {
+  font-size: 13.3px;
+  line-height: 1.4;
+  color: var(--gray-5c5c5c, #5c5c5c);
+}
+/* Same bar as the error code window: a 1px divider above the buttons (feedback 2026-12-17), 8px between the buttons. */
+.emt-detail__footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--outline, #e3e3e3);
+  background: var(--background-primary-interface, #ffffff);
+}
+.emt-detail__notices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+/* The rows of a section sit one under the other; the rows draw themselves (as the read-only rows of the workstation window). */
+.emt-detail__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.emt-detail__pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>

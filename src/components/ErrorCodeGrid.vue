@@ -10,21 +10,19 @@
           :aria-busy="busyCodeId === code.ErrorCodeId"
           @click="emit('select', code)"
         >
+          <!--
+            Design 2026-12-17: the title is always in the middle of the tile (both ways), whether a state is shown or not, so it never moves when the state
+            comes or goes; the state (or the busy text) sits fixed at the top centre, out of the flow.
+          -->
           <span class="emt-tile__title" :title="code.Title">{{ code.Title }}</span>
           <template v-if="stateOf(code) !== 'Normal' && busyCodeId !== code.ErrorCodeId">
-            <!--
-              The filled pill of FlexTag at size l. A tile filled with the tone has the surface of that tone, so the tag there has no tone (neutral surface)
-              and stays visible; on a white tile it carries the tone of the state.
-            -->
-            <span class="emt-tile__state">
-              <FlexTag size="l" :tone="tileToneOf(code) !== undefined ? '' : tagToneOf(code)" :text="stateLabelOf(code)" />
+            <!-- The same FlexTag as in the cancel dialog (ReportedErrorFacts: default size, tone text colour), only on a white background, so it also reads on a tile filled with the tone. -->
+            <span class="emt-tile__top">
+              <FlexTag :tone="tagToneOf(code)" :text="stateLabelOf(code)" background-color="#ffffff" />
             </span>
-            <!-- The ticket the error is handled with: the operator can tell its number when somebody asks (feedback 2026-12-11). -->
-            <span v-if="ticketTextOf(code) !== ''" class="emt-tile__meta">{{ ticketTextOf(code) }}</span>
-            <!-- When it was reported and how long it has been waiting since. -->
-            <span class="emt-tile__meta">{{ reportedTextOf(code) }}</span>
+            <!-- Feedback 2026-12-16: the tile shows the title and the state only; ticket, time of the report, waiting time and remarks are in the dialog of the tile. -->
           </template>
-          <span v-if="busyCodeId === code.ErrorCodeId && busyLabel !== ''" class="emt-tile__meta">{{ busyLabel }}</span>
+          <span v-if="busyCodeId === code.ErrorCodeId && busyLabel !== ''" class="emt-tile__top emt-tile__meta">{{ busyLabel }}</span>
         </button>
       </li>
     </ul>
@@ -32,11 +30,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed } from 'vue';
 import { FlexTag } from '@fsdev/tag';
 import type { ErrorCodeOption, ErrorSummary } from '@/types';
-import { elapsedParts, gridLayout, TILE_STATE_TONE_STATUS, tileState, type TileState } from '@/utils/errorCodeGrid';
-import { formatDateTime, useTranslate } from '@/utils/format';
+import { gridLayout, TILE_STATE_TONE_STATUS, tileState, type TileState } from '@/utils/errorCodeGrid';
 import { statusTone, tileTone, type StatusTone } from '@/utils/statusTone';
 
 const props = defineProps<{
@@ -56,40 +53,6 @@ const emit = defineEmits<{
 
 /** Columns and rows depend only on the number of tiles, so a tile never moves when a state, a modal or a toast changes. */
 const layout = computed(() => gridLayout(props.codes.length));
-
-const translate = useTranslate();
-
-/** The clock of the "waiting since" text; a minute is the finest unit shown, so every 30 s is enough. */
-const now = ref(Date.now());
-const clock = window.setInterval(() => {
-  now.value = Date.now();
-}, 30_000);
-onBeforeUnmount(() => window.clearInterval(clock));
-
-/** "Ticket <number>" while the error has a ticket; empty otherwise. */
-function ticketTextOf(code: ErrorCodeOption): string {
-  const number = errorOf(code)?.TicketNumber ?? '';
-  return number === '' ? '' : `${translate('EMT_COL_TICKET')} ${number}`;
-}
-
-/** The time of the report and how long ago that was, e.g. "10.12.2026, 10:08 · 25 min ago". */
-function reportedTextOf(code: ErrorCodeOption): string {
-  const reportedAt = errorOf(code)?.ReportedAt ?? 0;
-  if (reportedAt === 0) {
-    return '-';
-  }
-  const parts = elapsedParts(now.value - reportedAt);
-  const elapsed =
-    parts.days > 0
-      ? translate('EMT_TILE_DAYS').replace('%N%', String(parts.days))
-      : parts.hours > 0
-        ? translate('EMT_TILE_HOURS').replace('%H%', String(parts.hours)).replace('%M%', String(parts.minutes))
-        : parts.minutes > 0
-          ? translate('EMT_TILE_MINUTES').replace('%N%', String(parts.minutes))
-          : '';
-  const ago = elapsed === '' ? translate('EMT_TILE_JUST_NOW') : translate('EMT_TILE_AGO').replace('%TIME%', elapsed);
-  return `${formatDateTime(reportedAt)} · ${ago}`;
-}
 
 function errorOf(code: ErrorCodeOption): ErrorSummary | undefined {
   return props.errorByCode.get(code.ErrorCodeId);
@@ -129,12 +92,15 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
  * tiles only (set as --emt-grid-columns / --emt-grid-rows), never from the width of the screen. The columns share the whole width; a row is at most
  * as high as the tiles of before (--emt-tile-max-height, feedback 2026-12-11: few tiles must not fill the whole screen) and shrinks when the screen
  * is lower (min 0). Nothing scrolls: the page gives the wrap exactly the rest of the screen height, a tile that has less room cuts its text.
+ * One spacing value (--emt-space, 16px, design 2026-12-17) between the tiles, both ways, and to the sides and the bottom of the page; the header row of the page
+ * uses the same 16px at its sides, and header + page gap (8px) + the 8px on top of the wrap make 16px down to the first row.
  */
 .emt-grid-wrap {
+  --emt-space: 16px;
   flex: 1 1 0;
   min-height: 0;
   box-sizing: border-box;
-  padding: 8px;
+  padding: 8px var(--emt-space) var(--emt-space);
   display: flex;
   flex-direction: column;
 }
@@ -147,8 +113,9 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
   /* Embedded in a window without a fixed height the rows still get a usable size. */
   min-height: calc(var(--emt-grid-rows, 2) * 6rem);
   display: grid;
-  gap: 0.75rem;
-  --emt-tile-max-height: 10rem;
+  gap: var(--emt-space);
+  /* A row may grow up to 15rem (feedback 2026-12-17: the reporter works on an iPad, 9 tiles there left half the screen empty); it shrinks on lower screens. */
+  --emt-tile-max-height: 15rem;
   /* The columns share the whole width (no gap on the right, feedback 2026-12-11); only the height of a row is limited. */
   grid-template-columns: repeat(var(--emt-grid-columns, 2), minmax(0, 1fr));
   grid-template-rows: repeat(var(--emt-grid-rows, 2), minmax(0, var(--emt-tile-max-height)));
@@ -156,23 +123,35 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
   align-content: start;
 }
 
+/*
+ * The global rule of the shell (Spectre: `ul li, ol li { margin-top: .4rem }`) also hits these <li>: every row was pushed down by 7.6px, so the space between
+ * the rows was larger than between the columns (feedback 2026-12-17, "padding between the buttons not uniform"). The cell has no margin of its own.
+ */
 .emt-grid__cell {
   display: flex;
   min-width: 0;
   min-height: 0;
+  margin: 0;
+  padding: 0;
 }
 
+/*
+ * Looks like a Horizon control (feedback + design 2026-12-17): flat, a 1px border in the colour of the border of a select (FlexInput: --outline) and no shadow, radius 6px; a tile of a tone takes the tone for its
+ * border as well, so it has one edge only; pressed = darker surface, no scaling.
+ */
 .emt-tile {
+  /* The room kept free above AND below the title for the state at the top (12px + the 28px tag + 8px), so the title stays in the middle in every state. */
+  --emt-tile-top-room: 48px;
+  position: relative;
   flex: 1;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 0.5rem 1rem;
-  border: 0;
-  border-radius: 8px;
-  background: var(--color-background, #fff);
-  color: var(--color-text, #222);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  padding: var(--emt-tile-top-room) 16px;
+  border: 1px solid var(--outline, #e3e3e3);
+  border-radius: 6px;
+  background-color: var(--background-primary-interface, #ffffff);
+  color: var(--text-body, #343437);
   font: inherit;
   line-height: 1.25;
   overflow: hidden;
@@ -182,75 +161,110 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   text-align: center;
-  transition: background-color 0.3s ease;
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease;
   /* Touch: no double-tap zoom delay and no grey flash; nothing depends on hover. */
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* A long title is cut after two lines (the full text is the tooltip), so all tiles keep their size. */
+/*
+ * At most two lines, then an ellipsis (feedback 2026-12-17; the full text is the tooltip and the dialog of the tile), so all tiles keep their size.
+ * 1.2rem bold (the root of Horizon is 19px: 22.8px bold) is "large text" of WCAG (>= 18.66px bold): 3:1 is enough, the tones below reach it.
+ */
 .emt-tile__title {
-  max-width: 100%;
-  font-size: 1.15rem;
-  font-weight: 600;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  max-width: 100%;
+  max-height: 2.5em;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.25;
   overflow: hidden;
-  overflow-wrap: normal;
-  word-break: break-word;
+  white-space: normal;
 }
 
-/* Supporting information (time) stays small and quiet next to the title. */
+/* The state (or the busy text) at the top centre, out of the flow: it never moves the title. */
+.emt-tile__top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  height: 28px;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* The busy text ("Sending …"); only shown on a busy tile, so the quiet grey is measured on the busy surface (4.88:1). Not opacity. */
 .emt-tile__meta {
   font-size: 0.85rem;
   font-weight: 400;
-  opacity: 0.75;
-  white-space: nowrap;
+  color: var(--gray-5c5c5c, #5c5c5c);
 }
 
-.emt-tile__state {
-  white-space: nowrap;
-}
-
-.emt-tile:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
+/*
+ * Keyboard / scanner focus: a dark ring around the tile, outside it on the page (#343437 on #fff = 12.6:1, on #f5f5f5 = 11.6:1; WCAG 1.4.11 needs 3:1).
+ * The 20% ring of @fsdev/button is too faint next to a solid coloured tile.
+ */
 .emt-tile:focus-visible {
-  outline: 3px solid var(--color-primary, #1a73e8);
+  outline: 2px solid var(--text-body, #343437);
   outline-offset: 2px;
+}
+
+/* Pressed: the surface gets a darker layer (touch feedback without moving or scaling the tile). */
+.emt-tile:active:not(:disabled) {
+  background-image: linear-gradient(color-mix(in srgb, var(--text-body, #343437) 12%, transparent), color-mix(in srgb, var(--text-body, #343437) 12%, transparent));
 }
 
 .emt-tile:disabled {
   cursor: default;
 }
 
-.emt-tile--busy {
-  opacity: 0.6;
-}
-
-/* A tile filled with the tone of its state: the same host variables as the surface of the tag of that tone (--fstag-<tone>-bg), so tile and tag match. */
+/*
+ * Solid Horizon status colours, no tints and no opacity. Title colour per tone (contrast of the title, WCAG):
+ *   success #83bb26 + dark #343437 = 5.38:1     warning #ed6c26 + dark #343437 = 4.00:1 (large text; white would be 3.10)
+ *   error   #b40a0f + white #fff   = 7.02:1     info    #1284e7 + white #fff   = 3.83:1 (large text; dark would be 3.24)
+ *   neutral #dcdcdc + dark #343437 = 9.05:1
+ * The state tag on these tiles has a white background (see the template).
+ */
+/* Success (Reported): the light success surface (designer trial 2026-12-17: --success-bg = --success-80 #ddf1bc; dark title 10.27:1), not the solid green. */
 .emt-tile--tone-success {
-  background: var(--success-bg, #ddf1bc);
+  border-color: var(--success-bg, #ddf1bc);
+  background-color: var(--success-bg, #ddf1bc);
 }
 
 .emt-tile--tone-warning {
-  background: var(--warning-bg, #ffefe7);
+  border-color: var(--warning-color, #ed6c26);
+  background-color: var(--warning-color, #ed6c26);
 }
 
 .emt-tile--tone-error {
-  background: var(--error-bg, #f2dede);
+  border-color: var(--error-color, #b40a0f);
+  background-color: var(--error-color, #b40a0f);
+  color: var(--text-inverted, #ffffff);
 }
 
 .emt-tile--tone-info {
-  background: color-mix(in srgb, var(--blue-409aff, #409aff) 12%, var(--background-primary-interface, #fff));
+  border-color: var(--blue-1284e7, #1284e7);
+  background-color: var(--blue-1284e7, #1284e7);
+  color: var(--text-inverted, #ffffff);
 }
 
 .emt-tile--tone-neutral {
-  background: var(--gray-dcdcdc, #dcdcdc);
+  border-color: var(--gray-dcdcdc, #dcdcdc);
+  background-color: var(--gray-dcdcdc, #dcdcdc);
+}
+
+/* Busy (sending / cancelling): a disabled surface, grey with quiet text (#5c5c5c on #dcdcdc = 4.88:1), whatever the tone; no opacity. After the tones, so it wins. */
+.emt-tile--busy {
+  background-color: var(--gray-dcdcdc, #dcdcdc);
+  border-color: var(--gray-dcdcdc, #dcdcdc);
+  color: var(--gray-5c5c5c, #5c5c5c);
 }
 </style>

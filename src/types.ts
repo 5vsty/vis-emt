@@ -100,6 +100,8 @@ export interface ErrorEvent {
   At: number;
   UserId?: string;
   UserName?: string;
+  /** The action of a status change (Cancel, Resolve, ...); empty for other events. */
+  Action?: string;
   Text?: string;
   FromValue?: string;
   ToValue?: string;

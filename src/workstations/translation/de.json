@@ -29,7 +29,6 @@
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Ein Fehlercode ist unbekannt oder inaktiv.",
   "WORKSTATION_CODE_SECTION": "Arbeitsplätze",
   "WORKSTATION_CODE_SELECT": "Arbeitsplätze, die diesen Fehlercode verwenden",
-  "WORKSTATION_CODE_ADD_HINT": "Beim Speichern erhält ein neu ausgewählter Arbeitsplatz diesen Fehlercode, ein abgewählter verliert ihn.",
   "WORKSTATION_CODE_SAVE_FAILED": "Der Fehlercode wurde gespeichert, aber diese Arbeitsplätze konnten nicht aktualisiert werden: %workstations%. Auswahl prüfen und erneut speichern.",
   "WORKSTATION_SECTION_USER": "Benutzer",
   "WORKSTATION_CURRENT_USER": "Aktueller Benutzer",

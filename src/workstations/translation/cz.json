@@ -29,7 +29,6 @@
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Chybový kód je neznámý nebo neaktivní.",
   "WORKSTATION_CODE_SECTION": "Pracoviště",
   "WORKSTATION_CODE_SELECT": "Pracoviště používající tento chybový kód",
-  "WORKSTATION_CODE_ADD_HINT": "Po uložení nově vybrané pracoviště obdrží tento chybový kód a odznačené pracoviště jej ztratí.",
   "WORKSTATION_CODE_SAVE_FAILED": "Chybový kód byl uložen, ale tato pracoviště se nepodařilo aktualizovat: %workstations%. Zkontrolujte výběr a uložte znovu.",
   "WORKSTATION_SECTION_USER": "Uživatel",
   "WORKSTATION_CURRENT_USER": "Aktuální uživatel",

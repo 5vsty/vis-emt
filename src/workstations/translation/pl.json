@@ -29,7 +29,6 @@
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Kod błędu jest nieznany lub nieaktywny.",
   "WORKSTATION_CODE_SECTION": "Stanowiska",
   "WORKSTATION_CODE_SELECT": "Stanowiska używające tego kodu błędu",
-  "WORKSTATION_CODE_ADD_HINT": "Po zapisaniu nowo wybrane stanowisko otrzyma ten kod błędu, a odznaczone go utraci.",
   "WORKSTATION_CODE_SAVE_FAILED": "Kod błędu został zapisany, ale nie udało się zaktualizować tych stanowisk: %workstations%. Sprawdź wybór i zapisz ponownie.",
   "WORKSTATION_SECTION_USER": "Użytkownik",
   "WORKSTATION_CURRENT_USER": "Bieżący użytkownik",

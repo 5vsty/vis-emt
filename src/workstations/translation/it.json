@@ -29,7 +29,6 @@
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Un codice di errore è sconosciuto o inattivo.",
   "WORKSTATION_CODE_SECTION": "Postazioni",
   "WORKSTATION_CODE_SELECT": "Postazioni che usano questo codice di errore",
-  "WORKSTATION_CODE_ADD_HINT": "Al salvataggio, una postazione appena selezionata riceve questo codice di errore e una deselezionata lo perde.",
   "WORKSTATION_CODE_SAVE_FAILED": "Il codice di errore è stato salvato, ma non è stato possibile aggiornare queste postazioni: %workstations%. Controllare la selezione e salvare di nuovo.",
   "WORKSTATION_SECTION_USER": "Utente",
   "WORKSTATION_CURRENT_USER": "Utente attuale",
