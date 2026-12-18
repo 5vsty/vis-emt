@@ -24,6 +24,13 @@
         <FlexButton class="add-button" type="Primary" size="S" icon-type="icon-plus" :text="$translate('EMT_NEW_CODE')" :handle-click="newCode" />
       </template>
       <template #cell-Active="{ row }">{{ activeText(row.Active) }}</template>
+      <!-- Feedback 16.12 (1.9): the severity of the code, icon and text (the same icons as the severity of the notifications). -->
+      <template #cell-DefaultSeverity="{ row }">
+        <span class="severity">
+          <i class="icon" :class="severityIcon(String(row.DefaultSeverity ?? ''))" aria-hidden="true" />
+          <span>{{ translate('EMT_SEVERITY_' + String(row.DefaultSeverity ?? '')) }}</span>
+        </span>
+      </template>
     </FlexTable>
 
     <!-- Asks once before an error code is deleted; the cancel button has the focus first. -->
@@ -31,7 +38,7 @@
       as-confirm
       confirm-variant="error"
       :open="confirmDelete.open.value"
-      :title="translate('EMT_DELETE')"
+      :title="translate('EMT_DELETE_CODE_TITLE')"
       :message="confirmDelete.message.value"
       :confirm-label="translate('EMT_DELETE')"
       :cancel-label="translate('EMT_CANCEL')"
@@ -51,7 +58,7 @@ import { FlexButton } from '@fsdev/button';
 import { FlexModal } from '@fsdev/overlay';
 import { FlexTable, type FlexTableColumn, type FlexTableFilters, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
-import { ADAPTIVE_WINDOW, TABLES, WEBAPPLICATION_EVENTS } from '@/constants';
+import { ADAPTIVE_WINDOW, SEVERITIES, TABLES, WEBAPPLICATION_EVENTS } from '@/constants';
 import { useTranslate } from '@/utils/format';
 import { useServerTable } from '@/composables/useServerTable';
 import { useConfirmDelete } from '@/composables/useConfirmDelete';
@@ -63,10 +70,16 @@ const filters = ref<FlexTableFilters>({});
 const sort = ref<FlexTableSort | null>({ key: 'Code', dir: 'asc' });
 const query = ref('');
 
-/** Only what a person needs to find a code: code, title, active. Group, severity and "in use" are not columns, the group and severity are set in the editor window. */
+/** What a person needs to find a code: code, title, severity (feedback 16.12, 1.9), active. Group and "in use" are not columns, the group is set in the editor window. */
 const columns = computed<FlexTableColumn[]>(() => [
   { key: 'Code', label: translate('EMT_COL_ERROR_CODE'), options: filterValues.value.Code ?? [] },
   { key: 'Title', label: translate('EMT_COL_TITLE'), options: filterValues.value.Title ?? [] },
+  {
+    key: 'DefaultSeverity',
+    label: translate('EMT_COL_SEVERITY'),
+    options: SEVERITIES.map((severity) => ({ value: severity, label: translate('EMT_SEVERITY_' + severity) })),
+    sortOptions: false,
+  },
   {
     key: 'Active',
     label: translate('EMT_COL_ACTIVE'),
@@ -77,6 +90,11 @@ const columns = computed<FlexTableColumn[]>(() => [
     ],
   },
 ]);
+
+/** Same icons as the severity column of the notifications (Error = ban, Warning = warning, Info = info). */
+function severityIcon(severity: string): string {
+  return severity === 'Warning' ? 'icon-warning' : severity === 'Info' ? 'icon-info' : 'icon-ban';
+}
 
 function activeText(value: unknown): string {
   return value === true || value === 'true' ? translate('EMT_YES') : translate('EMT_NO');
@@ -139,6 +157,12 @@ function closeEditor() {
 .emt-table {
   flex: 1;
   min-height: 0;
+}
+.severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
 }
 .add-button {
   flex-shrink: 0;

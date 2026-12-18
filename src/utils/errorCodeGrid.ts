@@ -1,4 +1,4 @@
-import type { ErrorCodeOption, ErrorSummary } from '@/types';
+import type { ErrorCodeOption, ErrorEvent, ErrorSummary } from '@/types';
 
 /**
  * The codes the tablet grid shows: the backend sends at most 8 codes plus "Other" (FEATURE-2026-007), already in the order of their codes (numbers inside a code
@@ -75,6 +75,31 @@ export function latestErrorByCode(errors: readonly ErrorSummary[], workstationId
 export function elapsedParts(spanMs: number): { days: number; hours: number; minutes: number } {
   const totalMinutes = Math.max(0, Math.floor(spanMs / 60_000));
   return { days: Math.floor(totalMinutes / 1440), hours: Math.floor(totalMinutes / 60) % 24, minutes: totalMinutes % 60 };
+}
+
+/**
+ * How long an error has been waiting, e.g. "25 min", "2 h 5 min", "3 d"; empty under a minute (the caller then says "just now").
+ * The units are the texts of the tile (EMT_TILE_*).
+ */
+export function elapsedText(spanMs: number, translate: (key: string) => string): string {
+  const parts = elapsedParts(spanMs);
+  if (parts.days > 0) {
+    return translate('EMT_TILE_DAYS').replace('%N%', String(parts.days));
+  }
+  if (parts.hours > 0) {
+    return translate('EMT_TILE_HOURS').replace('%H%', String(parts.hours)).replace('%M%', String(parts.minutes));
+  }
+  return parts.minutes > 0 ? translate('EMT_TILE_MINUTES').replace('%N%', String(parts.minutes)) : '';
+}
+
+/**
+ * The remarks of the handling side that the reporter may read, newest first: a note, or the text of a status action (resolve, reject, ...).
+ * What the reporter wrote himself (the text of a cancel) is no remark. Same rule as ErrorRecord.GetLatestNote of the backend.
+ */
+export function reporterRemarks(events: readonly ErrorEvent[]): ErrorEvent[] {
+  return events
+    .filter((event) => (event.Text ?? '').trim() !== '' && (event.EventType === 'NoteAdded' || (event.EventType === 'StatusChanged' && event.Action !== 'Cancel')))
+    .sort((a, b) => b.Seq - a.Seq);
 }
 
 export function fillPlaceholders(template: string, values: Record<string, string>): string {

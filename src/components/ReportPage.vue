@@ -1,18 +1,30 @@
 <template>
   <!-- SPIKE: only the controls of ai-controls (layout = FlexStack, label = FlexLabel, dialogs = FlexModal); the own CSS below only fixes the sizes. -->
-  <FlexStack ref="pageStack" class="emt-report" gap="m">
+  <!-- Gap "s" (8px) between the header line and the grid (feedback 16.12, 1.1: less room for the header, more for the tiles). -->
+  <FlexStack ref="pageStack" class="emt-report" gap="s">
     <!-- The result of a tap is a toast in the corner of the window (teleported to the body), so that it never pushes the tiles down (a second tap would hit another tile). -->
     <FlexToastStack :items="toasts" position="top-end" :close-label="translate('EMT_CLOSE')" @close="onToastClose" />
 
     <!--
-      One line "Workstation: code · name · where it stands" (FR-A5). The line is always there (also while loading and without a workstation), so the height
-      of the header never changes and the tiles stay where they are. The workstation of the user is shown only, the backend attaches it to the error.
+      Header row of the page (design 2026-12-17): on the left the heading "Report an error", on the right how many errors this workstation has reported and
+      "Acknowledge all" (feedback 16.12, 1.3). The name of the workstation (FR-A5; the name only) is in the header of the shell (simple layout, see syncShellTitle);
+      only when the shell cannot show it does it stay here, after the heading. The row is always there (also while loading) with a fixed height, so the tiles
+      stay where they are in every case.
     -->
-    <FlexStack class="emt-report__header" direction="row" align="center" gap="s">
-      <FlexLabel v-if="loadState === 'ready' && workstation !== null" as="span" :text="workstationLine" block>
-        <template #prefix><FlexAppIcon name="location_ico" size="inherit" /></template>
-        <strong>{{ translate('EMT_COL_WORKSTATION') }}:</strong> {{ workstationText }}
-      </FlexLabel>
+    <FlexStack class="emt-report__header" direction="row" align="center" justify="between" gap="m">
+      <div class="emt-report__heading-group">
+        <h2 class="emt-report__heading">{{ translate('EMT_REPORT_HEADING') }}</h2>
+        <FlexLabel v-if="!shellShowsTitle && loadState === 'ready' && workstation !== null" class="emt-report__workstation" as="span" :text="workstationText" block truncate>
+          <template #prefix><FlexAppIcon name="location_ico" size="inherit" /></template>
+          {{ workstationText }}
+        </FlexLabel>
+      </div>
+      <!-- Shown once the errors are read; the count is the number of tiles that show a state (the errors of this workstation that are still open). -->
+      <div v-if="loadState === 'ready'" class="emt-report__actions">
+        <span class="emt-report__count" aria-live="polite">{{ reportedCountText }}</span>
+        <!-- Size M (32px) without icon, as in the design (FlexButton draws a default icon unless icon is false); Primary = --primary-brand (designer trial 2026-12-17). -->
+        <FlexButton class="emt-report__ack-all" type="Primary" size="M" :icon="false" :text="translate('EMT_ACK_ALL')" :state="closableCount === 0 || ackBusy || busyCodeId !== null ? 'Disabled' : 'Default'" :handle-click="openAcknowledgeAll" />
+      </div>
     </FlexStack>
 
     <!-- The grid area: the whole rest of the page. It is fixed and never scrolls (see ErrorCodeGrid). -->
@@ -48,7 +60,7 @@
       </FlexStack>
     </FlexModal>
 
-    <!-- A tap on a Reported tile asks once before the report is cancelled (the reason is not asked for). -->
+    <!-- A tap on a Reported tile shows what is known about the error (feedback 2026-12-16) and asks once before the report is cancelled (the reason is not asked for). -->
     <FlexModal
       as-confirm
       confirm-variant="error"
@@ -60,13 +72,33 @@
       @confirm="confirmCancel"
       @close="cancelTarget = null"
     >
+      <ReportedErrorFacts v-if="cancelTarget !== null" :error="cancelTarget" :state-label="stateLabelOf(cancelTarget)" />
+    </FlexModal>
+
+    <!--
+      "Acknowledge all" asks once (feedback 16.12, 1.3; design 2026-12-17): one sentence, then the workstation (code · name) and how many reported errors are
+      closed, as property rows like the report confirmation. Errors with a ticket stay open (EMT never closes a ticket, the technician finishes it): only then
+      the callout says how many.
+    -->
+    <FlexModal
+      as-confirm
+      confirm-variant="primary"
+      :open="ackOpen"
+      :title="translate('EMT_ACK_ALL_TITLE')"
+      :message="translate('EMT_ACK_ALL_MESSAGE')"
+      :confirm-label="translate('EMT_ACK_ALL')"
+      :cancel-label="translate('EMT_CANCEL')"
+      @confirm="confirmAcknowledgeAll"
+      @close="ackOpen = false"
+    >
       <FlexStack gap="s">
-        <FlexDetailPropertyRow :label="translate('EMT_REPORT_CONFIRM_ERROR')" :value="cancelTarget?.CodeTitle ?? ''" />
-        <FlexDetailPropertyRow :label="translate('EMT_REPORT_CONFIRM_TIME')" :value="formatDateTime(cancelTarget?.ReportedAt ?? 0)" />
+        <FlexDetailPropertyRow v-if="workstation !== null" :label="translate('EMT_COL_WORKSTATION')" :value="workstationCodeName" />
+        <FlexDetailPropertyRow :label="translate('EMT_ACK_ALL_REPORTED')" :value="String(closableCount)" />
+        <FlexCallout v-if="keptCount > 0" tone="info" icon="icon-info">{{ fillPlaceholders(translate('EMT_ACK_ALL_KEPT'), { kept: String(keptCount) }) }}</FlexCallout>
       </FlexStack>
     </FlexModal>
 
-    <!-- A tap on a tile whose error has a ticket only informs: it cannot be cancelled any more. One button, Close (an empty cancel label hides Cancel). -->
+    <!-- A tap on a tile whose error has a ticket only informs (ticket, waiting time, remarks of the handling side): it cannot be cancelled any more. One button, Close (an empty cancel label hides Cancel). -->
     <FlexModal
       as-confirm
       confirm-variant="primary"
@@ -78,12 +110,7 @@
       @confirm="infoTarget = null"
       @close="infoTarget = null"
     >
-      <FlexStack gap="s">
-        <FlexDetailPropertyRow :label="translate('EMT_REPORT_CONFIRM_ERROR')" :value="infoTarget?.CodeTitle ?? ''" />
-        <FlexDetailPropertyRow :label="translate('EMT_COL_STATUS')" :value="infoStateLabel" />
-        <FlexDetailPropertyRow v-if="infoTarget?.TicketNumber" :label="translate('EMT_COL_TICKET')" :value="infoTarget.TicketNumber" />
-        <FlexDetailPropertyRow :label="translate('EMT_REPORT_CONFIRM_TIME')" :value="formatDateTime(infoTarget?.ReportedAt ?? 0)" />
-      </FlexStack>
+      <ReportedErrorFacts v-if="infoTarget !== null" :error="infoTarget" :state-label="stateLabelOf(infoTarget)" />
     </FlexModal>
   </FlexStack>
 </template>
@@ -91,21 +118,24 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ComponentPublicInstance, type ComputedRef } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
+import { store } from '@fsdev/pluginapi';
 import { FlexEmptyState } from '@fsdev/emptystate';
 import { FlexCallout } from '@fsdev/callout';
 import { FlexToastStack, type FlexToastStackItem } from '@fsdev/toast';
-import { MESSAGE_ID, STORE_KEY } from '@/constants';
+import { APP_NAME, MESSAGE_ID, STORE_KEY } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { sendRequest } from '@/utils/requests';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import { useFitToViewport } from '@/composables/useFitToViewport';
 import { fillPlaceholders, gridCodes, latestErrorByCode, tileState, type TileState } from '@/utils/errorCodeGrid';
-import type { IFuncResponseChangeError, IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
+import type { IFuncResponseAcknowledgeAllErrors, IFuncResponseChangeError, IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
 import type { ErrorCodeOption, ErrorSummary, ReportWorkstation } from '@/types';
 import { FlexAppIcon, FlexDetailPropertyRow, FlexStack } from '@fsdev/base';
 import { FlexLabel } from '@fsdev/label';
 import { FlexModal } from '@fsdev/overlay';
+import { FlexButton } from '@fsdev/button';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
+import ReportedErrorFacts from './ReportedErrorFacts.vue';
 
 /** How often the own errors are read again (the tiles show the state of the newest own error per code). */
 const REFRESH_INTERVAL_MS = 5000;
@@ -128,10 +158,33 @@ const codes = ref<ErrorCodeOption[]>([]);
 const workstationScoped = ref(false);
 /** The workstation of the user (null = none). */
 const workstation = ref<ReportWorkstation | null>(null);
-/** "Code · Name" and where it stands, when it is placed. */
-const workstationText = computed(() => (workstation.value === null ? '' : [workstation.value.Code, workstation.value.Name, workstation.value.PlaceText].filter((part) => part).join(' · ')));
-/** The whole line as text: the tooltip / accessible text of the line. */
-const workstationLine = computed(() => `${translate('EMT_COL_WORKSTATION')}: ${workstationText.value}`);
+/** The name of the workstation only (no code, no place): the title in the header of the shell and the fallback line of the page. */
+const workstationText = computed(() => workstation.value?.Name ?? '');
+/** "Code · Name" of the workstation, for the confirmation of "Acknowledge all" (design 2026-12-17). */
+const workstationCodeName = computed(() => (workstation.value === null ? '' : [workstation.value.Code, workstation.value.Name].filter((part) => part).join(' · ')));
+
+/** False while the shell keeps the page alive behind another screen: the header must not name the workstation above that screen. */
+const pageActive = ref(true);
+
+/** The shell (WebApplication) has the title API of its simple-layout header (an older shell has not: then nothing is committed and the line of the page stays). */
+function shellHasTitleApi(): boolean {
+  return store.hasModule('layout') && 'layout/simpleLayoutTitle' in store.getters && 'layout/isSimpleHeaderShown' in store.getters;
+}
+
+/**
+ * The name is in the header of the shell only while that header is really on screen (isSimpleHeaderShown): the simple layout is not drawn on small
+ * screens (≤ 740px, the mobile header has no title), and there the line of the page must stay. The getter is reactive, so a resize across 740px follows.
+ */
+const shellShowsTitle = computed(() => shellHasTitleApi() && store.getters['layout/isSimpleHeaderShown'] === true);
+
+/** Sets the workstation name as the title of the header of the shell, and clears it (title '') when there is no workstation, the load is not ready, the page is hidden or the header does not show it. */
+function syncShellTitle() {
+  if (!shellHasTitleApi()) {
+    return;
+  }
+  const title = shellShowsTitle.value && pageActive.value && loadState.value === 'ready' ? workstationText.value : '';
+  store.commit('layout/setSimpleLayoutTitle', { id: APP_NAME, title, icon: title === '' ? '' : 'icon-map' });
+}
 const myErrors = ref<ErrorSummary[]>([]);
 /** The code of the tile that waits for the confirmation of the report. */
 const pendingCode = ref<ErrorCodeOption | null>(null);
@@ -155,19 +208,38 @@ let toastSequence = 0;
 const pendingRequestIds = new Map<string, string>();
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
+/** "Acknowledge all": the dialog is open / the request is on its way. */
+const ackOpen = ref(false);
+const ackBusy = ref(false);
+
 /** The workstation filter of 006: an error of another workstation does not colour a tile here. */
 const filterWorkstationId = computed(() => workstation.value?.WorkstationId ?? null);
 const errorByCode = computed(() => latestErrorByCode(myErrors.value, filterWorkstationId.value));
+/** The tiles that show a state (Reported, ticket created, in progress): the open errors of this workstation, as counted in the header row. */
+/**
+ * The errors that are really on a tile: of this workstation (errorByCode) AND with a code that is in the grid. An error of a code that is not in the grid (junk data,
+ * a code taken away from the workstation) shows nowhere, so it is not counted: the header, the button state and the "Acknowledge all" dialog count only these.
+ */
+const tileErrors = computed(() => {
+  const gridCodeIds = new Set(codes.value.map((code) => code.ErrorCodeId));
+  return [...errorByCode.value.values()].filter((error) => gridCodeIds.has(error.ErrorCodeId) && tileState(error) !== 'Normal');
+});
+const reportedCount = computed(() => tileErrors.value.length);
+/** What "Acknowledge all" would do on the errors that are on a tile: a plain report is closed, an error with a ticket (TICKET_CREATED, IN_PROGRESS) stays. */
+const closableCount = computed(() => tileErrors.value.filter((error) => error.ButtonState === 'REPORTED').length);
+const keptCount = computed(() => tileErrors.value.filter((error) => error.ButtonState === 'TICKET_CREATED' || error.ButtonState === 'IN_PROGRESS').length);
+const reportedCountText = computed(() => (reportedCount.value === 1 ? translate('EMT_REPORTED_COUNT_ONE') : fillPlaceholders(translate('EMT_REPORTED_COUNT'), { count: String(reportedCount.value) })));
 const hasRegularCodes = computed(() => codes.value.some((code) => !code.IsOther));
 const stateLabels = computed<Record<Exclude<TileState, 'Normal'>, string>>(() => ({
   Reported: translate('EMT_BTN_REPORTED'),
   TicketCreated: translate('EMT_BTN_TICKET_CREATED'),
   InProgress: translate('EMT_BTN_IN_PROGRESS'),
 }));
-const infoStateLabel = computed(() => {
-  const state = tileState(infoTarget.value ?? undefined);
+/** The translated state of the tile of an error (empty when it is not on a tile). */
+function stateLabelOf(error: ErrorSummary): string {
+  const state = tileState(error);
   return state === 'Normal' ? '' : stateLabels.value[state];
-});
+}
 
 // The page fills the visible part of the shell container, so that nothing scrolls, neither the page nor the shell; the grid shares that height.
 useFitToViewport(pageElement, () => !props.embedded, [loadState, workstation]);
@@ -278,7 +350,7 @@ async function confirmReport() {
     pendingRequestIds.delete(code.ErrorCodeId);
     await loadFormData();
   }
-  showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
+  showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_ACK_ALL_FAILED') : translate('EMT_REASON_' + response.Reason));
 }
 
 /** The cancel dialog was confirmed: the reporter takes the report back (no reason). An error that got a ticket meanwhile only informs. */
@@ -321,6 +393,36 @@ async function confirmCancel() {
   showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
 }
 
+function openAcknowledgeAll() {
+  if (closableCount.value > 0 && !ackBusy.value && busyCodeId.value === null) {
+    ackOpen.value = true;
+  }
+}
+
+/** The dialog was confirmed: the backend closes the reported errors of the user without a ticket and counts what it closed and what it kept. */
+async function confirmAcknowledgeAll() {
+  ackOpen.value = false;
+  if (ackBusy.value) {
+    return;
+  }
+
+  ackBusy.value = true;
+  const response = await sendRequest<IFuncResponseAcknowledgeAllErrors>({ ID: MESSAGE_ID.EMT, funcAcknowledgeAllErrors: '' });
+  ackBusy.value = false;
+  await loadMyErrors();
+
+  if (response.Successful !== true) {
+    showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
+    return;
+  }
+
+  const closed = fillPlaceholders(translate('EMT_ACK_ALL_DONE'), { closed: String(response.Closed ?? 0) });
+  const kept = response.KeptWithTicket ?? 0;
+  showNotice('success', kept > 0 ? `${closed} ${fillPlaceholders(translate('EMT_ACK_ALL_KEPT'), { kept: String(kept) })}` : closed);
+}
+
+watch([shellShowsTitle, pageActive, loadState, workstationText], syncShellTitle, { immediate: true });
+
 watch(getErrorsVersion, () => {
   if (loadState.value === 'ready') {
     void loadMyErrors();
@@ -335,6 +437,7 @@ onMounted(() => {
 
 // Shown again after another screen: the workstation may have changed meanwhile.
 onActivated(() => {
+  pageActive.value = true;
   if (loadState.value === 'ready') {
     void Promise.all([loadFormData(), loadMyErrors()]);
   }
@@ -342,6 +445,7 @@ onActivated(() => {
 
 // The shell keeps the page alive when another screen opens, but the dialogs and the toast sit in the body and would stay: close them.
 onDeactivated(() => {
+  pageActive.value = false;
   pendingCode.value = null;
   cancelTarget.value = null;
   infoTarget.value = null;
@@ -349,6 +453,9 @@ onDeactivated(() => {
 });
 
 onBeforeUnmount(() => {
+  if (shellHasTitleApi()) {
+    store.commit('layout/setSimpleLayoutTitle', { id: APP_NAME, title: '' });
+  }
   clearInterval(refreshTimer);
   document.removeEventListener('visibilitychange', onVisibilityChange);
 });
@@ -371,19 +478,53 @@ function onVisibilityChange() {
 }
 
 /*
- * One line, always the same height: the line starts where the first tile starts (the grid has padding 8px) and is clipped (no wrapping) when it is too long.
- * Above it as much room as below it down to the first tile: the gap "m" of the page stack (12px) + that padding (8px).
+ * The header row (design 2026-12-17): heading left, count + "Acknowledge all" (32px) right; always 32px high, also while loading. It starts where the first
+ * tile starts (16px from the sides, as the grid) and 16px from the top; header + gap "s" (8px) + the 8px on top of the grid = 16px down to the tiles.
  */
 .emt-report__header {
   box-sizing: border-box;
-  min-height: 2.5rem;
-  padding: 20px 8px 0;
+  min-height: 32px;
+  padding: 16px 16px 0;
   min-width: 0;
-  overflow: hidden;
   white-space: nowrap;
 }
 
+.emt-report__heading-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.emt-report__heading {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 32px;
+  color: var(--text-body, #343437);
+}
+
+/* Only when the shell cannot show the name: it gives way before the actions do; FlexLabel truncate cuts it with "…" and shows the whole text as tooltip. */
+.emt-report__workstation {
+  min-width: 0;
+}
+
+/* No overflow:hidden here: it would clip the focus ring of the button. */
+.emt-report__actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* Quiet supporting text (#5c5c5c on #fff = 6.7:1). */
+.emt-report__count {
+  color: var(--gray-5c5c5c, #5c5c5c);
+}
+
 .emt-report__hint {
-  margin: 0 8px;
+  margin: 8px 16px 0;
 }
 </style>

@@ -59,7 +59,8 @@ export const TRANSLATION_EVENTS = {
 /** Request timeout in milliseconds. */
 export const REQUEST_TIMEOUT_MS = 15000;
 
-export const SEVERITIES = ['Info', 'Warning', 'Error', 'Critical'] as const;
+/** The severities of an error code: the three levels of the notification types of Horizon, in the order of the select (FEATURE-2026-008, 1.9; the backend reads an older "Critical" as Error). */
+export const SEVERITIES = ['Error', 'Warning', 'Info'] as const;
 
 export const STATUSES = ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED', 'CANCELLED'] as const;
 

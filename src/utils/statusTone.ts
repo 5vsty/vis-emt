@@ -72,7 +72,10 @@ export function statusTone(status: string): StatusTone {
   return toneOf(readStatusColors()[status]) ?? DEFAULT_STATUS_TONES[status] ?? 'neutral';
 }
 
-/** The tone that fills a tile of the report page for a status (the same as its tag); undefined = the tile stays white. */
+/**
+ * The tone that fills a tile of the report page for a status; undefined = the tile stays white. The tile is filled with the solid Horizon colour of the tone
+ * (ErrorCodeGrid), the state tag on it is white with dark text; on a white tile the tag carries the tone itself.
+ */
 export function tileTone(status: string): StatusTone | undefined {
   return readColoredTiles().includes(status) ? statusTone(status) : undefined;
 }

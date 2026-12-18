@@ -27,7 +27,6 @@
   "WORKSTATION_ERROR_CODE_UNKNOWN": "Un code d'erreur est inconnu ou inactif.",
   "WORKSTATION_CODE_SECTION": "Postes",
   "WORKSTATION_CODE_SELECT": "Postes qui utilisent ce code d'erreur",
-  "WORKSTATION_CODE_ADD_HINT": "À l'enregistrement, un poste nouvellement sélectionné reçoit ce code d'erreur et un poste désélectionné le perd.",
   "WORKSTATION_CODE_SAVE_FAILED": "Le code d'erreur a été enregistré, mais ces postes n'ont pas pu être mis à jour : %workstations%. Vérifiez la sélection et enregistrez à nouveau.",
   "WORKSTATION_SECTION_USER": "Utilisateur",
   "WORKSTATION_CURRENT_USER": "Utilisateur actuel",

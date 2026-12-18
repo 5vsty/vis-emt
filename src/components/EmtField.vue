@@ -1,8 +1,8 @@
 <template>
-  <div class="emt-ef" :class="{ 'emt-ef--inline': inline }">
+  <div class="emt-ef" :class="{ 'emt-ef--inline': inline, 'emt-ef--s': size === 's' }">
     <!-- The visible name of the field; `for` ties it to the field (the caller gives the field the same id). -->
     <div class="emt-ef__label">
-      <FlexLabel :for="id" :text="label" block>
+      <FlexLabel class="emt-ef__label-text" :for="id" :text="label" block>
         <template v-if="required" #suffix><span aria-hidden="true">*</span></template>
       </FlexLabel>
     </div>
@@ -41,8 +41,13 @@ const props = withDefaults(
      * `--emt-ef-label-width` (default 8rem): the caller sets it once on a parent, so that all fields of a form line up.
      */
     inline?: boolean;
+    /**
+     * `s`: the look of the small rows of the AMF controls (FlexDetailPropertyRow size s, FlexInput size s): the row is 24px high and the label is the
+     * small muted text (13.3px, --gray-5c5c5c). The caller gives its control size `s` as well. `m` (default): 32px rows, label in the body text.
+     */
+    size?: 's' | 'm';
   }>(),
-  { required: false, error: '', hint: '', inline: false },
+  { required: false, error: '', hint: '', inline: false, size: 'm' },
 );
 
 const messageId = computed(() => `${props.id}-msg`);
@@ -75,6 +80,19 @@ const messageText = computed(() => (props.error !== '' ? props.error : props.hin
   min-height: 32px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Size s: as FlexDetailPropertyRow size s (24px row, small muted label, 8px between label and field); the style goes on the root of FlexLabel, as its rules allow. */
+.emt-ef--s.emt-ef--inline {
+  column-gap: 8px;
+}
+.emt-ef--s.emt-ef--inline .emt-ef__label {
+  min-height: 24px;
+}
+.emt-ef--s .emt-ef__label-text {
+  font-size: 13.3px;
+  line-height: 1.4;
+  color: var(--gray-5c5c5c, #5c5c5c);
 }
 
 .emt-ef__message {
