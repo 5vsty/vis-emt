@@ -6,8 +6,9 @@
     <FlexEmptyState v-else-if="loadState === 'error'" variant="error" :title="translate(loadErrorKey)" message="" :retry-label="translate('WORKSTATION_RETRY')" @retry="reload" />
     <FlexEmptyState v-else-if="loadState !== 'loaded'" variant="empty" icon="icon-warning" :title="translate(loadErrorKey)" message="" />
 
-    <!-- The whole form scrolls in the panel; the buttons follow the last section (not pinned to the bottom). -->
+    <!-- As in the error code window: the sections scroll, the buttons are docked at the bottom of the right sheet. -->
     <form v-else class="ws-form" novalidate @submit.prevent="save">
+      <div class="ws-body">
         <div v-if="hasNotices" class="ws-notices">
           <!-- Removed by someone else while open (EX-11, EX-42, AC-95): nothing can be saved any more. -->
           <FlexCallout v-if="removed" tone="error" icon="icon-warning">{{ $translate('WORKSTATION_NOT_AVAILABLE') }}</FlexCallout>
@@ -32,14 +33,14 @@
           </FlexCallout>
         </div>
 
-        <!-- General: code, name, location, description, error codes, account and, last, active (everything but the history). Labels on the left, fields on the right. -->
+        <!-- General: code, name, location, description, error codes, account and, last, active (everything but the history). Labels on the left, fields on the right, size s as in the error code window. -->
         <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
           <!-- Edit / create: the form fields. -->
           <div v-if="editable" class="ws-fields">
             <!-- Code: never typed and hidden while creating; a new workstation gets the next number of the IdManager series WS when it is saved. -->
-            <EmtField v-if="!isNew" :id="ids.code" inline :label="$translate('WORKSTATION_CODE')" :error="fieldError('Code')">
+            <EmtField v-if="!isNew" :id="ids.code" inline size="s" :label="$translate('WORKSTATION_CODE')" :error="fieldError('Code')">
               <template #default="{ describedBy }">
-                <FlexInput :id="ids.code" :model-value="form.Code" :readonly="true" :invalid="fieldError('Code') !== ''" :aria-describedby="describedBy" />
+                <FlexInput :id="ids.code" size="s" :model-value="form.Code" :readonly="true" :invalid="fieldError('Code') !== ''" :aria-describedby="describedBy" />
               </template>
             </EmtField>
 
@@ -48,11 +49,12 @@
               The plain dropdown of @fsdev/input (user, 2026-12-17): the 4 types in their fixed order, no filter. Choosable while creating
               only; an existing workstation shows the same dropdown disabled. Only EMT has error codes, a template and an account.
             -->
-            <EmtField :id="ids.type" inline :required="isNew" :label="$translate('WORKSTATION_TYPE')" :error="fieldError('Type')">
+            <EmtField :id="ids.type" inline size="s" :required="isNew" :label="$translate('WORKSTATION_TYPE')" :error="fieldError('Type')">
               <template #default="{ describedBy }">
                 <FlexInput
                   :id="ids.type"
                   type="select"
+                  size="s"
                   :model-value="form.Type"
                   :options="typeOptions"
                   :searchable="false"
@@ -69,9 +71,9 @@
             </EmtField>
 
             <!-- Name: free text, optional. The clear button of the field is off: its name is a text of the control that exists in English only. -->
-            <EmtField :id="ids.name" inline :label="$translate('WORKSTATION_NAME')" :error="fieldError('Name')">
+            <EmtField :id="ids.name" inline size="s" :label="$translate('WORKSTATION_NAME')" :error="fieldError('Name')">
               <template #default="{ describedBy }">
-                <FlexInput :id="ids.name" :model-value="form.Name" :disabled="busy" :clearable="false" :invalid="fieldError('Name') !== ''" :aria-describedby="describedBy" @update:model-value="setText('Name', $event)" />
+                <FlexInput :id="ids.name" size="s" :model-value="form.Name" :disabled="busy" :clearable="false" :invalid="fieldError('Name') !== ''" :aria-describedby="describedBy" @update:model-value="setText('Name', $event)" />
               </template>
             </EmtField>
 
@@ -79,11 +81,12 @@
               Location of the GroupManager catalog, as the assignment of DeviceManager: searchable, optional, can be cleared.
               A stored id that is no longer listed shows empty and is kept. Without the catalog the field is disabled and the id is sent back unchanged.
             -->
-            <EmtField :id="ids.locationId" inline :label="$translate('WORKSTATION_LOCATION')" :error="fieldError('LocationId')" :hint="locationHint">
+            <EmtField :id="ids.locationId" inline size="s" :label="$translate('WORKSTATION_LOCATION')" :error="fieldError('LocationId')" :hint="locationHint">
               <template #default="{ describedBy }">
                 <FlexInput
                   :id="ids.locationId"
                   type="select"
+                  size="s"
                   :model-value="locationSelectValue"
                   :options="locationOptions"
                   :sort-options="false"
@@ -117,11 +120,12 @@
             <FlexCallout v-if="isSettings && noDrawing" tone="info" icon="icon-info">{{ $translate('WORKSTATION_PLACEMENT_NO_DRAWING') }}</FlexCallout>
 
             <!-- Description (FR-08). -->
-            <EmtField :id="ids.description" inline :label="$translate('WORKSTATION_DESCRIPTION')" :error="fieldError('Description')">
+            <EmtField :id="ids.description" inline size="s" :label="$translate('WORKSTATION_DESCRIPTION')" :error="fieldError('Description')">
               <template #default="{ describedBy }">
                 <FlexInput
                   :id="ids.description"
                   type="textarea"
+                  size="s"
                   :rows="3"
                   :model-value="form.Description"
                   :disabled="busy"
@@ -142,11 +146,12 @@
                 below) and delete. Clicks in the slot `actions` of FlexList never choose the row. Without a list the field is off; the form still saves (EX-08).
                 The icon button next to the filter adds a template (name and error codes, same dialog).
               -->
-              <EmtField :id="ids.template" inline :label="$translate('WORKSTATION_TEMPLATE')" :error="templateError" :hint="templateHint">
+              <EmtField :id="ids.template" inline size="s" :label="$translate('WORKSTATION_TEMPLATE')" :error="templateError" :hint="templateHint">
                 <template #default="{ describedBy }">
                   <FlexInput
                     :id="ids.template"
                     type="select"
+                    size="s"
                     :model-value="form.TemplateId ?? ''"
                     :display-value="templateDisplay"
                     :label="$translate('WORKSTATION_TEMPLATE')"
@@ -213,13 +218,14 @@
                 FEATURE-2026-007: linked to a template, the field shows the codes of the template read-only (they are changed with "Update
                 template" in the Template list). Own codes: "Save as template" on the right of the field.
               -->
-              <EmtField :id="ids.errorCodes" inline :label="$translate('WORKSTATION_ERROR_CODES')" :error="errorCodesError" :hint="errorCodesHint">
+              <EmtField :id="ids.errorCodes" inline size="s" :label="$translate('WORKSTATION_ERROR_CODES')" :error="errorCodesError" :hint="errorCodesHint">
                 <template #default="{ describedBy }">
                   <div class="ws-field-with-action">
                     <FlexInput
                       :id="ids.errorCodes"
                       class="ws-field-grow"
                       type="select"
+                      size="s"
                       :model-value="form.ErrorCodeIds"
                       :display-value="errorCodesDisplay"
                       :label="$translate('WORKSTATION_ERROR_CODES')"
@@ -259,15 +265,22 @@
                 one shows its account read-only (password and removal in UserManager). Without account: the notice above offers to create it.
               -->
               <FlexCallout v-if="isNew" tone="info" icon="icon-info">{{ $translate('WORKSTATION_ACCOUNT_NEW_HINT') }}</FlexCallout>
-              <EmtField v-else :id="ids.user" inline :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
+              <EmtField v-else :id="ids.user" inline size="s" :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
                 <template #default="{ describedBy }">
-                  <FlexInput :id="ids.user" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
+                  <FlexInput :id="ids.user" size="s" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
                 </template>
               </EmtField>
             </template>
 
-            <!-- Active, last field of the section; flush left, aligned with the labels of the fields above. -->
-            <FlexCheckbox :id="ids.active" :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
+            <!--
+              Active, last field of the section, as in the error code window: the label in the label column on the left, the box in the field column
+              on the right. The box has no text of its own; the label of the row names it (for = id of the native input) and a click on it toggles the box.
+            -->
+            <EmtField :id="ids.active" inline size="s" :label="$translate('WORKSTATION_ACTIVE')">
+              <div class="ws-check">
+                <FlexCheckbox :id="ids.active" :model-value="form.Active" :disabled="busy" @update:model-value="setActive($event)" />
+              </div>
+            </EmtField>
           </div>
 
           <!-- Read-only (no Edit permission, or removed): the facts as rows, like the error detail window. -->
@@ -300,12 +313,26 @@
         <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_HISTORY')" :initial-expanded="false">
           <WorkstationHistory :histories="detail.History ?? []" />
         </FlexBox>
+      </div>
 
-      <!-- One Save for every change incl. the position (A-46); Delete only in the form on the map (A-48, A-25: not in Settings); "Open in Visualization" only in Settings. No wrapper around the buttons: they follow the last section directly. -->
-          <FlexButton v-if="editable" class="ws-action-button" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
-          <FlexButton v-if="editable && isSettings && !noDrawing" class="ws-action-button" type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
-          <FlexButton v-if="canDeleteHere" class="ws-action-button" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
-          <FlexButton class="ws-action-button" type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
+      <!--
+        Docked at the bottom of the right sheet, under the scrolling sections. One Save for every change incl. the position (A-46); Delete only
+        in the form on the map (A-48, A-25: not in Settings); "Open in Visualization" only in Settings.
+      -->
+      <div class="ws-footer">
+        <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
+        <FlexButton
+          v-if="editable && isSettings && !noDrawing"
+          type="Secondary"
+          size="M"
+          icon-type="icon-location_ico"
+          :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')"
+          :state="busy ? 'Disabled' : 'Default'"
+          :handle-click="openInVisualization"
+        />
+        <FlexButton v-if="canDeleteHere" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
+        <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
+      </div>
     </form>
 
     <!-- Asks once before the workstation is deleted; the cancel button has the focus first. -->
@@ -1719,8 +1746,8 @@ watch(getLastChanged, (change) => {
 <style scoped>
 /*
  * The panel body of the right sheet has its own padding (8px). As in the error code window (ErrorCodeEditor.vue):
- * the window fills the height of the panel. The whole form scrolls, so the buttons come after the last section
- * instead of staying pinned at the bottom. FlexBox keeps 12px above the next box by itself, so the sections get no own gap.
+ * the window fills the height of the panel, the sections scroll and the buttons stay docked at the bottom.
+ * FlexBox keeps 12px above the next box by itself, so the sections get no own gap.
  */
 .ws-window {
   display: flex;
@@ -1728,12 +1755,28 @@ watch(getLastChanged, (change) => {
   flex: 1 1 0;
   min-height: 0;
 }
-/* Block layout inside (as the former scroll wrapper), so the spacing of the sections stays the same. */
 .ws-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* Block layout inside, so the spacing of the sections stays the same. */
+.ws-body {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
+}
+/* The bar of the buttons, as in the error code window: a 1px divider above it, 8px between the buttons, white so the scrolled sections do not show through. */
+.ws-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--outline, #e3e3e3);
+  background: var(--background-primary-interface, #ffffff);
 }
 .ws-notices {
   display: flex;
@@ -1741,15 +1784,22 @@ watch(getLastChanged, (change) => {
   gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
+/* Labels on the left, fields on the right in size s (24px rows, 8px between them), as in the error code window (ErrorCodeEditor.vue). */
 .ws-fields {
   --emt-ef-label-width: 9rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 8px;
 }
-/* What has no label of its own (buttons, the active box) starts where the fields start. */
+/* What has no label of its own (the "Change position" button) starts where the fields start (8px = column gap of EmtField size s). */
 .ws-field-column {
-  margin-left: calc(var(--emt-ef-label-width) + 0.75rem);
+  margin-left: calc(var(--emt-ef-label-width) + 8px);
+}
+/* As high as a small field (24px), so that the box sits on the middle of the row, level with its label. */
+.ws-check {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
 }
 /* The rows of a read-only section sit one under the other; the rows draw themselves (as in the error detail window). */
 .ws-rows {
@@ -1793,10 +1843,6 @@ watch(getLastChanged, (change) => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-/* The buttons have no wrapper: only the space between them (and above, when they wrap). */
-.ws-action-button {
-  margin: 8px 8px 0 0;
 }
 /* FlexCheckbox fills a checked box with --primary-dark-100, which WebApplication does not declare: same fallback as the error code window. */
 .ws-window :deep(.el-checkbox__input.is-checked .el-checkbox__inner),
