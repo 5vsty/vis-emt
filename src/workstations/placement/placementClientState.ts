@@ -68,7 +68,7 @@ export interface PlacementClientResult {
 
 export const PLACEMENT_REJECT_REASONS: readonly PlacementRejectReason[] = ['busy', 'wrongMode', 'noDrawing', 'notActive', 'invalid'];
 
-export const PLACEMENT_END_REASONS: readonly PlacementEndReason[] = ['confirmed', 'cancelled', 'cancelledByProvider', 'modeLeft', 'left', 'unmounted', 'connectionLost', 'error'];
+export const PLACEMENT_END_REASONS: readonly PlacementEndReason[] = ['confirmed', 'cancelled', 'save', 'cancelledByProvider', 'modeLeft', 'left', 'unmounted', 'connectionLost', 'error'];
 
 export function initialPlacementClientState(): PlacementClientState {
   return { session: null };

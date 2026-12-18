@@ -36,6 +36,23 @@ export interface WorkstationSummary {
   LocationId?: string | null;
   /** Looked up by the backend when read; '' when none or no longer resolvable (the id is kept). */
   LocationName?: string;
+  /** FEATURE-2026-007: one of WORKSTATION_TYPES; absent from a backend that does not send it (then EMT). */
+  Type?: string;
+  /** Linked template; null = own error codes (always null when the type is not EMT). */
+  TemplateId?: string | null;
+  /** Current name of the linked template; '' = none. */
+  TemplateName?: string;
+  Version: number;
+}
+
+/** A template of error codes (FEATURE-2026-007, 07 §1): a name and 1–8 codes, shared by the EMT workstations linked to it. */
+export interface WorkstationTemplate {
+  TemplateId: string;
+  Name: string;
+  /** 1–8, in the stored order. */
+  ErrorCodeIds: string[];
+  /** Workstations linked to it when the backend answered. */
+  WorkstationCount: number;
   Version: number;
 }
 
@@ -190,6 +207,10 @@ export interface PlacementRequest {
   current: PlacementCurrent | null;
   /** Translation key of the confirm button (`WORKSTATION_PLACEMENT_CONFIRM_LABEL`). */
   confirmLabel: string;
+  /** Translation key: V's banner gets a Save button, which ends the step with 'save'. */
+  saveLabel?: string;
+  /** Save button enabled, i.e. a point was picked before. */
+  canSave?: boolean;
   /** = `Workstation.HallLabels`, so the banner formats like 07 §3.5. */
   hallLabels?: Record<string, string>;
   floorLabels?: Record<string, Record<string, string>>;
@@ -197,7 +218,7 @@ export interface PlacementRequest {
 
 export type PlacementRejectReason = 'busy' | 'wrongMode' | 'noDrawing' | 'notActive' | 'invalid';
 
-export type PlacementEndReason = 'confirmed' | 'cancelled' | 'cancelledByProvider' | 'modeLeft' | 'left' | 'unmounted' | 'connectionLost' | 'error';
+export type PlacementEndReason = 'confirmed' | 'cancelled' | 'save' | 'cancelledByProvider' | 'modeLeft' | 'left' | 'unmounted' | 'connectionLost' | 'error';
 
 /* Event payloads (07 §5.4 table). */
 
@@ -254,6 +275,10 @@ export interface WorkstationLocationOption {
 /** The window's form fields (07 §8 `form`). */
 export interface WorkstationFormState {
   Code: string;
+  /** One of WORKSTATION_TYPES; '' while a new workstation has none chosen. Fixed once saved. */
+  Type: string;
+  /** Linked template; null = own error codes. Only for the type EMT. */
+  TemplateId: string | null;
   Name: string;
   Active: boolean;
   ErrorCodeIds: string[];

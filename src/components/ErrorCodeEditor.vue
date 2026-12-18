@@ -66,7 +66,8 @@
             >
               <template #flyout="{ value, setValue }">
                 <FlexInput type="search" size="m" :label="$translate('WORKSTATION_CODE_SELECT')" :model-value="workstationFilter.query.value" @update:model-value="workstationFilter.setQuery($event)" />
-                <FlexMultiselectList :options="workstationFilter.visibleOptions.value" :model-value="workstationFilter.visibleSelected(value)" @update:model-value="setValue(workstationFilter.merge(value, $event))" />
+                <!-- FEATURE-2026-007: a workstation linked to a template is shown but locked (BR-18); setWorkstations keeps its state. -->
+                <FlexMultiselectList :options="workstationFilter.visibleOptions.value" :model-value="workstationFilter.visibleSelected(value)" :item-props="workstationRowProps" @update:model-value="setValue(workstationFilter.merge(value, $event))" />
               </template>
             </FlexInput>
             <p :id="`${ids.workstations}-hint`">{{ $translate('WORKSTATION_CODE_ADD_HINT') }}</p>
@@ -167,9 +168,18 @@ const {
   choices: workstationChoices,
   selected: selectedWorkstations,
   hasChanges: workstationsChanged,
+  isLocked: isWorkstationLocked,
   setSelected: setWorkstations,
   saveWorkstations,
-} = useErrorCodeWorkstations(codeId, () => translate('WORKSTATION_ERROR_CODE_INACTIVE'));
+} = useErrorCodeWorkstations(
+  codeId,
+  () => translate('WORKSTATION_ERROR_CODE_INACTIVE'),
+  (templateName) => translate('WORKSTATION_CODE_BY_TEMPLATE').replace('%name%', templateName),
+);
+/** Locks the look of a workstation linked to a template (as the locked rows of the workstation window); FlexMultiselectList has no disabled option. */
+function workstationRowProps(option: { value: unknown }): Record<string, unknown> {
+  return isWorkstationLocked(String(option.value)) ? { 'aria-disabled': true, style: { opacity: 0.4, cursor: 'not-allowed' } } : {};
+}
 /** Filter of the workstation flyout: matches the workstation code. */
 const workstationFilter = useMultiselectFilter(workstationChoices);
 /** Text of the closed workstation field; empty shows the placeholder of the field. */

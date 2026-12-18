@@ -29,6 +29,10 @@
         <span>{{ row.Name || '-' }}</span>
       </template>
 
+      <template #cell-Type="{ row }">
+        <span>{{ typeName(String(row.Type)) }}</span>
+      </template>
+
       <template #cell-Location="{ row }">
         <span>{{ row.Location || '-' }}</span>
       </template>
@@ -61,7 +65,7 @@ import { FlexModal } from '@fsdev/overlay';
 import { FlexTable, type FlexTableColumn, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
-import { WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
+import { WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY, WORKSTATION_TYPE_EMT, WORKSTATION_TYPES } from '../constants';
 import { closeWorkstationWindows, openWorkstationWindow } from '../hostEvents';
 import { loadWorkstationSnapshot } from '../session';
 import { useConfirmDeleteWorkstation } from '../useConfirmDeleteWorkstation';
@@ -90,6 +94,11 @@ const snapshotState = computed(() => getSnapshotState.value);
 /** EX-20: no workstation at all (the snapshot is the full list of the site); says how to add the first one when the user may. */
 const emptyText = computed(() => (canCreate.value ? `${translate('WORKSTATION_EMPTY')} ${translate('WORKSTATION_EMPTY_CREATE_HINT')}` : translate('WORKSTATION_EMPTY')));
 
+/** Name of a type in the language of the user; a type this version does not know yet is shown as it is. */
+function typeName(type: string): string {
+  return translate(`WORKSTATION_TYPE_${type}`, type);
+}
+
 /** Active is the string "true"/"false" so that the filter list (values as text) and the cell agree. */
 const rows = computed<FlexTableRow[]>(() =>
   getWorkstations.value.map((ws) => ({
@@ -97,6 +106,8 @@ const rows = computed<FlexTableRow[]>(() =>
     Code: ws.Code,
     // '' from a backend that does not send the name in the summary yet
     Name: ws.Name ?? '',
+    // FEATURE-2026-007: the type (the filter options carry its name); a workstation saved before the types is EMT (FR-05)
+    Type: ws.Type || WORKSTATION_TYPE_EMT,
     // name of the GroupManager location, resolved by the backend; '' when none or no longer resolvable
     Location: ws.LocationName ?? '',
     Active: String(ws.Active),
@@ -106,6 +117,8 @@ const rows = computed<FlexTableRow[]>(() =>
 const columns = computed<FlexTableColumn[]>(() => [
   { key: 'Code', label: translate('WORKSTATION_COL_CODE'), sortable: true },
   { key: 'Name', label: translate('WORKSTATION_COL_NAME'), sortable: true },
+  // FEATURE-2026-007 (FR-03, ADR-06): the 4 types as filter options, named in the language of the user
+  { key: 'Type', label: translate('WORKSTATION_COL_TYPE'), sortable: true, filterable: true, options: WORKSTATION_TYPES.map((type) => ({ value: type, label: typeName(type) })) },
   { key: 'Location', label: translate('WORKSTATION_LOCATION'), sortable: true, filterable: true },
   {
     key: 'Active',

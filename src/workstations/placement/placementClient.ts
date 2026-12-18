@@ -1,7 +1,7 @@
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { v4 as uuidv4 } from 'uuid';
-import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_MAP_VIEW_MODE, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, type WorkstationPermission } from '../constants';
+import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_MAP_VIEW_MODE, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, WORKSTATION_PLACEMENT_SAVE_LABEL, type WorkstationPermission } from '../constants';
 import { getWorkstationConfig } from '../config';
 import { hasWorkstationPermission } from '../useWorkstationPermission';
 import { initialPlacementClientState, needsPlacementTimer, reducePlacementClient, type PlacementClientEffect, type PlacementClientEvent, type PlacementClientState, type PlacementOutcome } from './placementClientState';
@@ -36,6 +36,8 @@ export interface BeginPlacementOptions extends PlacementSessionHandlers {
    * Checked when beginning and while the session runs (lost ⇒ CANCEL). FR-15.
    */
   requiredPermission: WorkstationPermission;
+  /** Set: the banner on the map has a "Save" button (ends the step with 'save'), enabled when true. */
+  canSave?: boolean;
 }
 
 let started = false;
@@ -167,6 +169,7 @@ export function beginPlacement(options: BeginPlacementOptions): string | null {
       // Never set: Visualization would bring its hall into view (zoom/pan) at every step start.
       current: null,
       confirmLabel: WORKSTATION_PLACEMENT_CONFIRM_LABEL,
+      ...(options.canSave === undefined ? {} : { saveLabel: WORKSTATION_PLACEMENT_SAVE_LABEL, canSave: options.canSave }),
       hallLabels: config?.HallLabels ?? {},
       floorLabels: config?.FloorLabels ?? {},
     },

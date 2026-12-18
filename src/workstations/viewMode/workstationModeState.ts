@@ -11,7 +11,7 @@ import type { MapContext, PlacementClientEndReason, PlacementEntry, PlacementRej
  * and changing a workstation start in Settings > Workstations; the flows themselves are unchanged:
  * - Settings "Create" ⇒ map page in Standard ⇒ placement step ⇒ form with the picked point.
  * - Settings "Open in Visualization" of a workstation ⇒ map page in Standard ⇒ its position in view and a placement
- *   step for it right away, no form (2026-12-15): the clicked point is saved at once; Escape keeps the old position.
+ *   step for it right away, no form: each click moves its marker (not saved yet), "Save" in the banner saves it; Escape keeps the old position.
  * - Standard shown (`inMode`): markers on, catalog request. Left (other mode, map page left): cancel the placement
  *   step, close the form, markers off.
  */
@@ -32,6 +32,8 @@ export interface ModePicking {
    * starts again after each point and ends when that form closes. null = an ordinary step (opens a form at the end).
    */
   repositionFormId: number | null;
+  /** Step from Settings "Open in Visualization": the point picked so far, not saved yet (drawn as the pending marker). */
+  unsavedPosition: WorkstationPosition | null;
 }
 
 export interface WorkstationModeState {
@@ -75,7 +77,7 @@ export type WorkstationModeEvent =
   /**
    * Settings: "Open in Visualization" / "Create" (the page switch itself is done by the controller). `addSessionId`: also start
    * the placement step of a new workstation; `moveWorkstationId` + `moveSessionId`: also bring that workstation into view
-   * and start its placement step (the clicked point is saved at once); `movePosition`: its stored position as the window has it.
+   * and start its placement step (saved with "Save" in the banner); `movePosition`: its stored position as the window has it.
    */
   | { type: 'enterModeRequested'; addSessionId?: string; moveWorkstationId?: string; moveSessionId?: string; movePosition?: WorkstationPosition | null }
   /** Push `Deleted` (BR-31 (c), AC-95 (ii)). */
@@ -87,13 +89,16 @@ export type WorkstationModeEffect =
   | { type: 'closeWindows' }
   | { type: 'requestCatalog' }
   | { type: 'openForm'; formId: number; workstationId: string; position: WorkstationPosition | null }
-  | { type: 'startPicking'; sessionId: string; entry: PlacementEntry; subject: { id: string | null; label: string }; requires: 'create' | 'edit' }
+  /** `canSave` set: the banner has a "Save" button, enabled when true. */
+  | { type: 'startPicking'; sessionId: string; entry: PlacementEntry; subject: { id: string | null; label: string }; requires: 'create' | 'edit'; canSave?: boolean }
   | { type: 'cancelPicking'; sessionId: string }
   /** The open form of a new workstation takes this point (not saved yet). */
   | { type: 'repositionForm'; formId: number; position: WorkstationPosition }
   /** Bring the stored position of this workstation into view (`position`, or the one in the store when null; nothing when it has none). */
   | { type: 'focusWorkstation'; workstationId: string; position: WorkstationPosition | null }
-  /** Save this point as the position of the workstation right away (placement step from Settings, no form). */
+  /** Show this not yet saved point instead of the stored marker of the workstation (null: the stored one again). */
+  | { type: 'unsavedPosition'; workstationId: string; position: WorkstationPosition | null }
+  /** Save this point as the position of the workstation (placement step from Settings, no form). */
   | { type: 'savePosition'; workstationId: string; position: WorkstationPosition }
   /** Translation key of a short notice to the user. */
   | { type: 'notify'; key: string };
@@ -145,7 +150,7 @@ export function placementNoticeKey(reason: PlacementClientEndReason, rejectReaso
     case 'error':
       return 'WORKSTATION_PLACEMENT_FAILED';
     default:
-      // confirmed, cancelled (EX-38), cancelledByProvider, modeLeft, left, unmounted, connectionLost (A-52): no notice
+      // confirmed, cancelled (EX-38), save, cancelledByProvider, modeLeft, left, unmounted, connectionLost (A-52): no notice
       return null;
   }
 }
@@ -248,19 +253,20 @@ function startAdd(state: WorkstationModeState, effects: WorkstationModeEffect[],
   }
   const next = closeEverything(state, effects);
   effects.push({ type: 'startPicking', sessionId, entry: 'add', subject: { id: null, label: WORKSTATION_NEW_SUBJECT_KEY }, requires: 'create' });
-  return { ...next, picking: { sessionId, entry: 'add', workstationId: null, repositionFormId: null } };
+  return { ...next, picking: { sessionId, entry: 'add', workstationId: null, repositionFormId: null, unsavedPosition: null } };
 }
 
 /**
- * Placement step of an existing workstation without a form (Settings "Open in Visualization", Edit): the confirmed
- * point is saved at once (`savePosition`); Escape ends it without a change. The controller fills in the banner label.
+ * Placement step of an existing workstation without a form (Settings "Open in Visualization", Edit). As with a new
+ * workstation each click ends the step with a point and the next step starts (`unsavedPosition`: the point so far);
+ * "Save" in the banner saves it (`savePosition`), Escape drops it. The controller fills in the banner label.
  */
-function startMove(state: WorkstationModeState, effects: WorkstationModeEffect[], sessionId: string, workstationId: string): WorkstationModeState {
+function startMove(state: WorkstationModeState, effects: WorkstationModeEffect[], sessionId: string, workstationId: string, unsavedPosition: WorkstationPosition | null = null): WorkstationModeState {
   if (!state.inMode || state.picking !== null || !state.permissions.read || !state.permissions.edit || !state.dataAvailable) {
     return state;
   }
-  effects.push({ type: 'startPicking', sessionId, entry: 'move', subject: { id: workstationId, label: '' }, requires: 'edit' });
-  return { ...state, picking: { sessionId, entry: 'move', workstationId, repositionFormId: null } };
+  effects.push({ type: 'startPicking', sessionId, entry: 'move', subject: { id: workstationId, label: '' }, requires: 'edit', canSave: unsavedPosition !== null });
+  return { ...state, picking: { sessionId, entry: 'move', workstationId, repositionFormId: null, unsavedPosition } };
 }
 
 /**
@@ -275,7 +281,7 @@ function startReposition(state: WorkstationModeState, effects: WorkstationModeEf
   }
   const entry: PlacementEntry = isNew ? 'add' : 'move';
   effects.push({ type: 'startPicking', sessionId, entry, subject: { id: workstationId, label: isNew ? WORKSTATION_NEW_SUBJECT_KEY : '' }, requires: isNew ? 'create' : 'edit' });
-  return { ...state, picking: { sessionId, entry, workstationId, repositionFormId: state.formId } };
+  return { ...state, picking: { sessionId, entry, workstationId, repositionFormId: state.formId, unsavedPosition: null } };
 }
 
 function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationModeEvent, { type: 'pickingEnded' }>, effects: WorkstationModeEffect[]): WorkstationModeState {
@@ -293,9 +299,11 @@ function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationM
       next = startReposition(next, effects, event.nextSessionId, picking.workstationId);
     }
   } else if (picking.workstationId !== null) {
-    // Existing workstation from Settings "Open in Visualization" (no form): the clicked point is saved right away.
+    // Existing workstation from Settings "Open in Visualization" (no form): a click moves the point and clicking goes on; "Save" saves it.
     if (confirmed) {
-      effects.push({ type: 'savePosition', workstationId: picking.workstationId, position: event.position as WorkstationPosition });
+      next = startMove(next, effects, event.nextSessionId, picking.workstationId, event.position);
+    } else if (event.reason === 'save' && picking.unsavedPosition !== null) {
+      effects.push({ type: 'savePosition', workstationId: picking.workstationId, position: picking.unsavedPosition });
     }
   } else if (confirmed && next.inMode) {
     // New workstation: form with the picked position (not saved yet).
@@ -379,5 +387,14 @@ export function reduceWorkstationMode(state: WorkstationModeState, event: Workst
   }
 
   next = settle(next, effects);
+
+  const before = state.picking;
+  const after = next.picking;
+  if (after !== null && after.workstationId !== null && after.unsavedPosition !== null && after.unsavedPosition !== before?.unsavedPosition) {
+    effects.push({ type: 'unsavedPosition', workstationId: after.workstationId, position: after.unsavedPosition });
+  } else if (before !== null && before.workstationId !== null && before.unsavedPosition !== null && (after === null || after.unsavedPosition === null) && !effects.some((effect) => effect.type === 'savePosition')) {
+    // dropped in whatever way (Escape, Standard left, deleted, ...); after "Save" the controller clears it when the save is done
+    effects.push({ type: 'unsavedPosition', workstationId: before.workstationId, position: null });
+  }
   return { state: next, effects };
 }

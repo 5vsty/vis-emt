@@ -98,6 +98,9 @@ export const PLACEMENT_EVENTS = {
 /** Translation key of the banner's confirm button, sent as `confirmLabel` ("Use this point", A-30). */
 export const WORKSTATION_PLACEMENT_CONFIRM_LABEL = 'WORKSTATION_PLACEMENT_USE_POINT';
 
+/** Save button of the banner, sent as `saveLabel` (only "Open in Visualization" of an existing workstation). */
+export const WORKSTATION_PLACEMENT_SAVE_LABEL = 'WORKSTATION_SAVE';
+
 /** `subject.label` of "Add workstation" (07 §5.4; V translates it). */
 export const WORKSTATION_NEW_SUBJECT_KEY = 'WORKSTATION_NEW_SUBJECT';
 
@@ -154,6 +157,24 @@ export const WORKSTATION_HOST_EVENTS = {
 export const WORKSTATION_LIMITS = {
   NAME_MAX: 100,
   DESCRIPTION_MAX: 1000,
+  ERROR_CODES_MAX: 8,
+} as const;
+
+/**
+ * Types of a workstation (FEATURE-2026-007, 07 §1): the same list in the same order as `WorkstationConstants.Types.ALL` of mod-emt.
+ * Only an EMT workstation has error codes, a template and an account (05 ADR-05). A new type is a release of both repos.
+ */
+export const WORKSTATION_TYPES = ['EMT', 'Instructions', 'DeviceManager', 'Notifications'] as const;
+
+export type WorkstationType = (typeof WORKSTATION_TYPES)[number];
+
+/** The type of a workstation saved before there were types, and the type a new workstation starts with. */
+export const WORKSTATION_TYPE_EMT: WorkstationType = 'EMT';
+
+/** Limits of a template of error codes, same as the server rules (07 §3, `WorkstationConstants` of mod-emt). */
+export const WORKSTATION_TEMPLATE_LIMITS = {
+  NAME_MAX: 100,
+  ERROR_CODES_MIN: 1,
   ERROR_CODES_MAX: 8,
 } as const;
 

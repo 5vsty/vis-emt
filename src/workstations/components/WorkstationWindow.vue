@@ -43,6 +43,31 @@
               </template>
             </EmtField>
 
+            <!--
+              Type (FEATURE-2026-007, ADR-01): exactly one, chosen when the workstation is created (EMT to start with) and fixed after that.
+              The plain dropdown of @fsdev/input (user, 2026-12-17): the 4 types in their fixed order, no filter. Choosable while creating
+              only; an existing workstation shows the same dropdown disabled. Only EMT has error codes, a template and an account.
+            -->
+            <EmtField :id="ids.type" inline :required="isNew" :label="$translate('WORKSTATION_TYPE')" :error="fieldError('Type')">
+              <template #default="{ describedBy }">
+                <FlexInput
+                  :id="ids.type"
+                  type="select"
+                  :model-value="form.Type"
+                  :options="typeOptions"
+                  :searchable="false"
+                  :sort-options="false"
+                  :allow-empty="false"
+                  :required="isNew"
+                  :label="$translate('WORKSTATION_TYPE')"
+                  :disabled="busy || !isNew"
+                  :invalid="fieldError('Type') !== ''"
+                  :aria-describedby="describedBy"
+                  @update:model-value="setType($event)"
+                />
+              </template>
+            </EmtField>
+
             <!-- Name: free text, optional. The clear button of the field is off: its name is a text of the control that exists in English only. -->
             <EmtField :id="ids.name" inline :label="$translate('WORKSTATION_NAME')" :error="fieldError('Name')">
               <template #default="{ describedBy }">
@@ -107,50 +132,139 @@
               </template>
             </EmtField>
 
-            <!--
-              Error codes of the EMT catalog used at this workstation: a select of @fsdev/input whose flyout holds a filter field and a
-              FlexMultiselectList ("Select all" on top). The closed field shows the chosen codes as text. With a filter active, only the
-              visible rows change; chosen codes that are filtered out stay chosen. At most WORKSTATION_LIMITS.ERROR_CODES_MAX codes: then the
-              other rows are locked; "Select all" is only there when the whole list fits into the limit.
-            -->
-            <EmtField :id="ids.errorCodes" inline :label="$translate('WORKSTATION_ERROR_CODES')" :error="fieldError('ErrorCodeIds')" :hint="errorCodesHint">
-              <template #default="{ describedBy }">
-                <FlexInput
-                  :id="ids.errorCodes"
-                  type="select"
-                  :model-value="form.ErrorCodeIds"
-                  :display-value="errorCodesDisplay"
-                  :label="$translate('WORKSTATION_ERROR_CODES')"
-                  :disabled="optionsDisabled"
-                  :invalid="fieldError('ErrorCodeIds') !== ''"
-                  :aria-describedby="describedBy"
-                  @update:model-value="setErrorCodes($event)"
-                >
-                  <template #flyout="{ value, setValue }">
-                    <FlexInput type="search" size="m" :label="$translate('WORKSTATION_ERROR_CODES')" :model-value="errorCodeFilter.query.value" @update:model-value="errorCodeFilter.setQuery($event)" />
-                    <FlexMultiselectList
-                      :options="errorCodeFilter.visibleOptions.value"
-                      :model-value="errorCodeFilter.visibleSelected(value)"
-                      :select-all="errorCodeOptions.length <= WORKSTATION_LIMITS.ERROR_CODES_MAX"
-                      :item-props="errorCodeRowProps"
-                      @update:model-value="setValue(errorCodeFilter.merge(value, $event))"
-                    />
-                  </template>
-                </FlexInput>
-              </template>
-            </EmtField>
+            <!-- Template, error codes and account: only an EMT workstation has them (FEATURE-2026-007, ADR-05). -->
+            <template v-if="isEmt">
+              <!--
+                Template of error codes (ADR-07): "No template" (own codes) or one template, "Name (number of codes)". A select of @fsdev/input
+                whose flyout holds a filter field and a FlexList (one choice). The list is loaded again whenever the field gets the focus (FR-17).
+                Linking or unlinking ("No template": the codes shown stay as own codes, BR-10) only changes the form; it is saved with Save (BR-14).
+                With Edit-Workstations every template row has two icon buttons (user, 2026-12-17): update (name and error codes, in the dialog
+                below) and delete. Clicks in the slot `actions` of FlexList never choose the row. Without a list the field is off; the form still saves (EX-08).
+                The icon button next to the filter adds a template (name and error codes, same dialog).
+              -->
+              <EmtField :id="ids.template" inline :label="$translate('WORKSTATION_TEMPLATE')" :error="templateError" :hint="templateHint">
+                <template #default="{ describedBy }">
+                  <FlexInput
+                    :id="ids.template"
+                    type="select"
+                    :model-value="form.TemplateId ?? ''"
+                    :display-value="templateDisplay"
+                    :label="$translate('WORKSTATION_TEMPLATE')"
+                    :title="templatesUnavailable ? $translate('WORKSTATION_TEMPLATES_NOT_LOADED') : undefined"
+                    :disabled="templateFieldDisabled"
+                    :invalid="templateError !== ''"
+                    :aria-describedby="describedBy"
+                    @focus="refreshTemplates"
+                    @update:model-value="selectTemplate($event)"
+                  >
+                    <template #flyout="{ setValue, close }">
+                      <div class="ws-flyout-search">
+                        <FlexInput class="ws-field-grow" type="search" size="m" :label="$translate('WORKSTATION_TEMPLATE')" :model-value="templateFilter.query.value" @update:model-value="templateFilter.setQuery($event)" />
+                        <FlexButton
+                          type="Transparent"
+                          size="S"
+                          icon-type="icon-plus"
+                          :label="false"
+                          :text="$translate('WORKSTATION_TEMPLATE_ADD')"
+                          :aria-label="$translate('WORKSTATION_TEMPLATE_ADD')"
+                          :title="$translate('WORKSTATION_TEMPLATE_ADD')"
+                          :state="busy ? 'Disabled' : 'Default'"
+                          :handle-click="() => runTemplateAction(close, openAddTemplate)"
+                        />
+                      </div>
+                      <FlexList :options="templateListOptions" :model-value="form.TemplateId ?? ''" :item-props="templateRowProps(setValue, close)" @select="pickTemplate($event.value, setValue, close)">
+                        <template #actions="{ option }">
+                          <div v-if="canEdit && option.value !== ''" class="ws-row-actions">
+                            <FlexButton
+                              type="Transparent"
+                              size="S"
+                              icon-type="icon-pencil"
+                              :label="false"
+                              :text="$translate('WORKSTATION_TEMPLATE_UPDATE')"
+                              :aria-label="templateActionLabel('WORKSTATION_TEMPLATE_UPDATE', option.value)"
+                              :title="$translate('WORKSTATION_TEMPLATE_UPDATE')"
+                              :state="busy ? 'Disabled' : 'Default'"
+                              :handle-click="() => runTemplateAction(close, () => openUpdateTemplate(String(option.value)))"
+                            />
+                            <FlexButton
+                              type="Transparent"
+                              size="S"
+                              icon-type="icon-trash"
+                              :label="false"
+                              :text="$translate('WORKSTATION_TEMPLATE_DELETE')"
+                              :aria-label="templateActionLabel('WORKSTATION_TEMPLATE_DELETE', option.value)"
+                              :title="$translate('WORKSTATION_TEMPLATE_DELETE')"
+                              :state="busy ? 'Disabled' : 'Default'"
+                              :handle-click="() => runTemplateAction(close, () => askDeleteTemplate(String(option.value)))"
+                            />
+                          </div>
+                        </template>
+                      </FlexList>
+                    </template>
+                  </FlexInput>
+                </template>
+              </EmtField>
 
-            <!--
-              Account (FEATURE-2026-006): no user is picked any more. The workstation is saved first, then it gets its own login-only
-              account in UserManager (login = its code, the default password) with Report-Errors. A new workstation only says so; a saved
-              one shows its account read-only (password and removal in UserManager). Without account: the notice above offers to create it.
-            -->
-            <FlexCallout v-if="isNew" tone="info" icon="icon-info">{{ $translate('WORKSTATION_ACCOUNT_NEW_HINT') }}</FlexCallout>
-            <EmtField v-else :id="ids.user" inline :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
-              <template #default="{ describedBy }">
-                <FlexInput :id="ids.user" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
-              </template>
-            </EmtField>
+              <!--
+                Error codes of the EMT catalog used at this workstation: a select of @fsdev/input whose flyout holds a filter field and a
+                FlexMultiselectList ("Select all" on top). The closed field shows the chosen codes as text. With a filter active, only the
+                visible rows change; chosen codes that are filtered out stay chosen. At most WORKSTATION_LIMITS.ERROR_CODES_MAX codes: then the
+                other rows are locked; "Select all" is only there when the whole list fits into the limit.
+                FEATURE-2026-007: linked to a template, the field shows the codes of the template read-only (they are changed with "Update
+                template" in the Template list). Own codes: "Save as template" on the right of the field.
+              -->
+              <EmtField :id="ids.errorCodes" inline :label="$translate('WORKSTATION_ERROR_CODES')" :error="errorCodesError" :hint="errorCodesHint">
+                <template #default="{ describedBy }">
+                  <div class="ws-field-with-action">
+                    <FlexInput
+                      :id="ids.errorCodes"
+                      class="ws-field-grow"
+                      type="select"
+                      :model-value="form.ErrorCodeIds"
+                      :display-value="errorCodesDisplay"
+                      :label="$translate('WORKSTATION_ERROR_CODES')"
+                      :disabled="optionsDisabled"
+                      :readonly="errorCodesReadonly"
+                      :invalid="errorCodesError !== ''"
+                      :aria-describedby="describedBy"
+                      @update:model-value="setErrorCodes($event)"
+                    >
+                      <template #flyout="{ value, setValue }">
+                        <FlexInput type="search" size="m" :label="$translate('WORKSTATION_ERROR_CODES')" :model-value="errorCodeFilter.query.value" @update:model-value="errorCodeFilter.setQuery($event)" />
+                        <FlexMultiselectList
+                          :options="errorCodeFilter.visibleOptions.value"
+                          :model-value="errorCodeFilter.visibleSelected(value)"
+                          :select-all="errorCodeOptions.length <= WORKSTATION_LIMITS.ERROR_CODES_MAX"
+                          :item-props="errorCodeRowProps"
+                          @update:model-value="setValue(errorCodeFilter.merge(value, $event))"
+                        />
+                      </template>
+                    </FlexInput>
+                    <FlexButton
+                      v-if="form.TemplateId === null && !templatesUnavailable"
+                      type="Secondary"
+                      size="M"
+                      :icon="false"
+                      :text="$translate('WORKSTATION_TEMPLATE_SAVE_AS')"
+                      :state="busy || form.ErrorCodeIds.length === 0 ? 'Disabled' : 'Default'"
+                      :handle-click="openSaveAsTemplate"
+                    />
+                  </div>
+                </template>
+              </EmtField>
+
+              <!--
+                Account (FEATURE-2026-006): no user is picked any more. The workstation is saved first, then it gets its own login-only
+                account in UserManager (login = its code, the default password) with Report-Errors. A new workstation only says so; a saved
+                one shows its account read-only (password and removal in UserManager). Without account: the notice above offers to create it.
+              -->
+              <FlexCallout v-if="isNew" tone="info" icon="icon-info">{{ $translate('WORKSTATION_ACCOUNT_NEW_HINT') }}</FlexCallout>
+              <EmtField v-else :id="ids.user" inline :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
+                <template #default="{ describedBy }">
+                  <FlexInput :id="ids.user" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
+                </template>
+              </EmtField>
+            </template>
 
             <!-- Active, last field of the section; flush left, aligned with the labels of the fields above. -->
             <FlexCheckbox :id="ids.active" :model-value="form.Active" :label="$translate('WORKSTATION_ACTIVE')" :disabled="busy" @update:model-value="setActive($event)" />
@@ -159,6 +273,7 @@
           <!-- Read-only (no Edit permission, or removed): the facts as rows, like the error detail window. -->
           <div v-else class="ws-rows">
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_CODE')" :value="form.Code" />
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_TYPE')" :value="typeText" />
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_NAME')" :value="form.Name" />
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_LOCATION')" :value="locationNameText" />
             <!-- Without a text the slot is left out, so that the row shows a dash. -->
@@ -167,8 +282,12 @@
                 ><span class="ws-pre">{{ form.Description }}</span></template
               >
             </FlexDetailPropertyRow>
-            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')" :value="errorCodesText" />
-            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ACCOUNT')" :value="accountText" />
+            <!-- Only an EMT workstation has a template, error codes and an account (FEATURE-2026-007); a removed or locked code is marked (BR-17). -->
+            <template v-if="isEmt">
+              <FlexDetailPropertyRow :label="$translate('WORKSTATION_TEMPLATE')" :value="templateText" />
+              <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')" :value="errorCodesText" />
+              <FlexDetailPropertyRow :label="$translate('WORKSTATION_ACCOUNT')" :value="accountText" />
+            </template>
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_COL_ACTIVE')">
               <template #value><FlexTag :tone="form.Active ? 'success' : 'neutral'" :text="$translate(form.Active ? 'WORKSTATION_ACTIVE' : 'WORKSTATION_INACTIVE')" /></template>
             </FlexDetailPropertyRow>
@@ -201,6 +320,83 @@
       @confirm="confirmDelete.confirm"
       @close="confirmDelete.cancel"
     />
+
+    <!--
+      FEATURE-2026-007: one dialog for a template. "Save as template…": its name. "Add template" and "Update template" (icons in the Template list): name and
+      error codes (1–8, the same select as in the form). A refusal of the backend is shown in the dialog.
+    -->
+    <FlexModal
+      as-form
+      :open="nameDialog.open"
+      :title="translate(NAME_DIALOG_TITLES[nameDialog.mode])"
+      :submit-label="translate('WORKSTATION_SAVE')"
+      :cancel-label="translate('WORKSTATION_CANCEL')"
+      :loading="nameDialog.busy"
+      :initial-focus="`#${ids.templateName}`"
+      @submit="submitTemplateName"
+      @close="closeNameDialog"
+    >
+      <div class="ws-dialog-body">
+        <EmtField :id="ids.templateName" required :label="translate('WORKSTATION_TEMPLATE_NAME')" :error="nameDialogNameError">
+          <template #default="{ describedBy }">
+            <FlexInput
+              :id="ids.templateName"
+              :model-value="nameDialog.name"
+              :required="true"
+              :clearable="false"
+              :label="translate('WORKSTATION_TEMPLATE_NAME')"
+              :disabled="nameDialog.busy"
+              :invalid="nameDialogNameError !== ''"
+              :aria-describedby="describedBy"
+              @update:model-value="setTemplateName($event)"
+            />
+          </template>
+        </EmtField>
+        <EmtField v-if="nameDialogHasCodes" :id="ids.templateCodes" required :label="translate('WORKSTATION_ERROR_CODES')" :error="nameDialogCodesError" :hint="nameDialogCodesHint">
+          <template #default="{ describedBy }">
+            <FlexInput
+              :id="ids.templateCodes"
+              type="select"
+              :model-value="nameDialog.codes"
+              :display-value="nameDialogCodesDisplay"
+              :label="translate('WORKSTATION_ERROR_CODES')"
+              :disabled="nameDialog.busy || optionsState !== 'loaded'"
+              :invalid="nameDialogCodesError !== ''"
+              :aria-describedby="describedBy"
+              @update:model-value="setTemplateCodes($event)"
+            >
+              <template #flyout="{ value, setValue }">
+                <FlexInput type="search" size="m" :label="translate('WORKSTATION_ERROR_CODES')" :model-value="dialogCodeFilter.query.value" @update:model-value="dialogCodeFilter.setQuery($event)" />
+                <FlexMultiselectList
+                  :options="dialogCodeFilter.visibleOptions.value"
+                  :model-value="dialogCodeFilter.visibleSelected(value)"
+                  :select-all="dialogCodeOptions.length <= WORKSTATION_TEMPLATE_LIMITS.ERROR_CODES_MAX"
+                  :item-props="dialogCodeRowProps"
+                  @update:model-value="setValue(dialogCodeFilter.merge(value, $event))"
+                />
+              </template>
+            </FlexInput>
+          </template>
+        </EmtField>
+        <FlexCallout v-for="text in nameDialogOtherErrors" :key="text" tone="error" icon="icon-warning">{{ text }}</FlexCallout>
+      </div>
+    </FlexModal>
+
+    <!--
+      FEATURE-2026-007: asks before own codes are replaced by a template, before new codes of a template and before a template is deleted
+      (with N); Cancel has the focus first. After the template dialog, so that it lies above it when the update of a template asks.
+    -->
+    <FlexModal
+      as-confirm
+      :confirm-variant="templateConfirm.confirmVariant.value"
+      :open="templateConfirm.open.value"
+      :title="templateConfirm.title.value"
+      :message="templateConfirm.message.value"
+      :confirm-label="templateConfirm.confirmLabel.value"
+      :cancel-label="translate('WORKSTATION_CANCEL')"
+      @confirm="templateConfirm.confirm"
+      @close="templateConfirm.cancel"
+    />
   </section>
 </template>
 
@@ -212,7 +408,7 @@ import { FlexBox } from '@fsdev/box';
 import { FlexButton } from '@fsdev/button';
 import { FlexCallout } from '@fsdev/callout';
 import { FlexEmptyState } from '@fsdev/emptystate';
-import { FlexInput, FlexMultiselectList } from '@fsdev/input';
+import { FlexInput, FlexList, FlexMultiselectList } from '@fsdev/input';
 import { useMultiselectFilter } from '@/composables/useMultiselectFilter';
 import { FlexCheckbox } from '@fsdev/checkbox';
 import { FlexModal } from '@fsdev/overlay';
@@ -221,20 +417,35 @@ import { v4 as uuidv4 } from 'uuid';
 // FlexCheckbox draws an element-plus ElCheckbox but ships none of its CSS (same as the EMT code editor).
 import 'element-plus/es/components/checkbox/style/css';
 import EmtField from '@/components/EmtField.vue';
+import { CATALOG } from '@/constants';
 import { mapGetters } from '@/stores/storeLib';
 import { useTranslate } from '@/utils/format';
 import WorkstationHistory from './WorkstationHistory.vue';
-import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
+import { WORKSTATION_LIMITS, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY, WORKSTATION_TEMPLATE_LIMITS, WORKSTATION_TYPE_EMT, WORKSTATION_TYPES } from '../constants';
 import { provisionWorkstationAccount, type ProvisionResult } from '../account/workstationAccount';
 import { useConfirmDeleteWorkstation } from '../useConfirmDeleteWorkstation';
+import { useWorkstationTemplateConfirm } from '../useWorkstationTemplateConfirm';
+import { useWorkstationTemplates, type WorkstationTemplateChange } from '../useWorkstationTemplates';
 import { closeWorkstationWindows, requestHallCatalog } from '../hostEvents';
 import { getPositionValidity, samePosition } from '../position';
 import { newWorkstationToken, sendWorkstationRequest } from '../requests';
 import { useWorkstationPermission } from '../useWorkstationPermission';
 import { setPendingMarker } from '../markerProvider';
 import { changePosition, isPickingPosition, onFormPositionPicked, openWorkstationModeOnMap } from '../viewMode/workstationModeController';
-import type { IFuncResponseCreateWorkstation, IFuncResponseGetWorkstation, IFuncResponseGetWorkstationOptions, IFuncResponseUpdateWorkstation, IFuncWorkstationChanged } from '../messages';
-import type { HallCatalog, WorkstationDetail, WorkstationErrorCodeOption, WorkstationFormState, WorkstationLocationOption, WorkstationPosition, WorkstationUserOption, WorkstationValidationError, WorkstationWindowContext } from '../types';
+import type { IFuncResponseCreateWorkstation, IFuncResponseGetWorkstation, IFuncResponseGetWorkstationOptions, IFuncResponseUpdateWorkstation, IFuncWorkstationChanged, WorkstationResponse } from '../messages';
+import type {
+  HallCatalog,
+  WorkstationDetail,
+  WorkstationErrorCodeOption,
+  WorkstationFormState,
+  WorkstationLocationOption,
+  WorkstationPosition,
+  WorkstationSummary,
+  WorkstationTemplate,
+  WorkstationUserOption,
+  WorkstationValidationError,
+  WorkstationWindowContext,
+} from '../types';
 
 /**
  * Adaptive window of one workstation (FR-03); the props are the window's Options (07 §5.7). The same component is
@@ -257,21 +468,28 @@ const props = withDefaults(
 
 const translate = useTranslate();
 const confirmDelete = useConfirmDeleteWorkstation();
+const templateConfirm = useWorkstationTemplateConfirm();
+const templates = useWorkstationTemplates();
 
 const canRead = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.READ);
 const canCreate = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE);
 const canEdit = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.EDIT);
 const canDelete = useWorkstationPermission(WORKSTATION_PERMISSIONS.PERMISSIONS.DELETE);
 
-const { getCatalog, getLastChanged } = mapGetters<{
+const { getCatalog, getLastChanged, getWorkstations } = mapGetters<{
   getCatalog: ComputedRef<HallCatalog | null>;
   getLastChanged: ComputedRef<IFuncWorkstationChanged | null>;
+  getWorkstations: ComputedRef<WorkstationSummary[]>;
 }>(WORKSTATION_STORE_KEY);
 
 /** Ids of the fields: the labels and the error lines refer to them. */
 const idPrefix = `ws-${uuidv4()}`;
 const ids = {
   code: `${idPrefix}-code`,
+  type: `${idPrefix}-type`,
+  template: `${idPrefix}-template`,
+  templateName: `${idPrefix}-template-name`,
+  templateCodes: `${idPrefix}-template-codes`,
   name: `${idPrefix}-name`,
   locationId: `${idPrefix}-location-id`,
   description: `${idPrefix}-description`,
@@ -310,7 +528,7 @@ let saveSignature = '';
 let loadSequence = 0;
 
 function emptyForm(): WorkstationFormState {
-  return { Code: '', Name: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', LocationId: null, Position: null, Description: '' };
+  return { Code: '', Type: WORKSTATION_TYPE_EMT, TemplateId: null, Name: '', Active: true, ErrorCodeIds: [], CurrentUserId: '', LocationId: null, Position: null, Description: '' };
 }
 
 /** Edit needs Edit (+Read); create needs Create (+Read); otherwise read-only (FR-03, EX-24, AC-104). */
@@ -347,6 +565,14 @@ const conflictText = computed(() => translate('WORKSTATION_REASON_Conflict').rep
 type OptionsState = 'loading' | 'loaded' | 'error';
 
 const optionsState = ref<OptionsState>('loading');
+/**
+ * "Other" cannot be chosen: the report page offers it at every workstation anyway. Stored before, it is left out here too, so that it does not
+ * count towards the limit unseen; the next save of the codes takes it off.
+ */
+function withoutOtherCode(codeIds: string[]): string[] {
+  return codeIds.filter((id) => id !== CATALOG.OTHER_CODE_ID);
+}
+
 const errorCodeChoices = ref<WorkstationErrorCodeOption[]>([]);
 const userChoices = ref<WorkstationUserOption[]>([]);
 const locationChoices = ref<WorkstationLocationOption[]>([]);
@@ -358,7 +584,7 @@ async function loadOptions() {
   optionsState.value = 'loading';
   const response = await sendWorkstationRequest<IFuncResponseGetWorkstationOptions>({ ID: WORKSTATION_MESSAGE_ID, funcGetWorkstationOptions: '' });
   if (response.Successful === true) {
-    errorCodeChoices.value = response.ErrorCodes ?? [];
+    errorCodeChoices.value = (response.ErrorCodes ?? []).filter((code) => code.ErrorCodeId !== CATALOG.OTHER_CODE_ID);
     userChoices.value = response.Users ?? [];
     locationChoices.value = response.Locations ?? [];
     locationsAvailable.value = response.LocationsAvailable !== false;
@@ -377,55 +603,608 @@ function errorCodeLabel(code: WorkstationErrorCodeOption): string {
   return code.Active ? text : `${text} ${translate('WORKSTATION_ERROR_CODE_INACTIVE')}`;
 }
 
-/** Active codes, plus the ones the workstation already has (a deactivated or removed code stays visible until it is taken out). */
-const errorCodeOptions = computed(() => {
-  const options = errorCodeChoices.value.filter((code) => code.Active || form.ErrorCodeIds.includes(code.ErrorCodeId)).map((code) => ({ value: code.ErrorCodeId, name: errorCodeLabel(code) }));
+/** Linked to a template: the codes follow it and are read-only (BR-09), until the template is removed ("No template"). */
+const errorCodesReadonly = computed(() => form.TemplateId !== null);
+
+/**
+ * Active codes, plus the ones given in `kept` (a deactivated or removed code stays visible until it is taken out, BR-17). Used by the
+ * error code field of the form and by the one of the template dialog.
+ */
+function errorCodeOptionsFor(keptIds: string[]): { value: string; name: string }[] {
+  const kept = new Set<string>(keptIds);
+  const options = errorCodeChoices.value.filter((code) => code.Active || kept.has(code.ErrorCodeId)).map((code) => ({ value: code.ErrorCodeId, name: errorCodeLabel(code) }));
   if (optionsState.value === 'loaded') {
-    for (const id of form.ErrorCodeIds) {
+    for (const id of kept) {
       if (!errorCodeChoices.value.some((code) => code.ErrorCodeId === id)) {
         options.push({ value: id, name: translate('WORKSTATION_ERROR_CODE_REMOVED') });
       }
     }
   }
   return options;
-});
+}
 
-const errorCodesText = computed(() => {
-  if (form.ErrorCodeIds.length === 0) {
+const errorCodeOptions = computed(() => errorCodeOptionsFor(form.ErrorCodeIds));
+
+function errorCodesTextOf(codeIds: string[]): string {
+  if (codeIds.length === 0) {
     return '-';
   }
-  return form.ErrorCodeIds.map((id) => {
-    const code = errorCodeChoices.value.find((choice) => choice.ErrorCodeId === id);
-    return code !== undefined ? errorCodeLabel(code) : translate('WORKSTATION_ERROR_CODE_REMOVED');
-  }).join(', ');
-});
+  return codeIds
+    .map((id) => {
+      const code = errorCodeChoices.value.find((choice) => choice.ErrorCodeId === id);
+      return code !== undefined ? errorCodeLabel(code) : translate('WORKSTATION_ERROR_CODE_REMOVED');
+    })
+    .join(', ');
+}
+
+const errorCodesText = computed(() => errorCodesTextOf(form.ErrorCodeIds));
 
 /** Text of the closed error code field; empty shows the placeholder of the field. */
-const errorCodesDisplay = computed(() => (form.ErrorCodeIds.length === 0 ? '' : errorCodesText.value));
+const errorCodesDisplay = computed(() => (form.ErrorCodeIds.length === 0 ? '' : errorCodesTextOf(form.ErrorCodeIds)));
 
 /** Filter of the error code flyout: matches the shown name (code and title). */
 const errorCodeFilter = useMultiselectFilter(errorCodeOptions);
 
-const errorCodesHint = computed(() =>
-  translate('WORKSTATION_ERROR_CODES_COUNT').replace('%count%', String(form.ErrorCodeIds.length)).replace('%max%', String(WORKSTATION_LIMITS.ERROR_CODES_MAX)),
-);
+const errorCodesHint = computed(() => {
+  if (errorCodesReadonly.value) {
+    return translate('WORKSTATION_TEMPLATE_LINKED_HINT').replace('%name%', currentTemplateName.value);
+  }
+  return translate('WORKSTATION_ERROR_CODES_COUNT').replace('%count%', String(form.ErrorCodeIds.length)).replace('%max%', String(WORKSTATION_LIMITS.ERROR_CODES_MAX));
+});
 
-/** Locks the look of the rows that cannot be added any more; FlexMultiselectList has no disabled option, setErrorCodes refuses the click. */
-function errorCodeRowProps(option: { value: unknown }): Record<string, unknown> {
-  const locked = form.ErrorCodeIds.length >= WORKSTATION_LIMITS.ERROR_CODES_MAX && !form.ErrorCodeIds.includes(String(option.value));
+const errorCodesError = computed(() => fieldError('ErrorCodeIds'));
+
+/** Locks the look of the rows that cannot be added any more; FlexMultiselectList has no disabled option, the setter refuses the click. */
+function lockedRowProps(chosen: string[], limit: number, option: { value: unknown }): Record<string, unknown> {
+  const locked = chosen.length >= limit && !chosen.includes(String(option.value));
   return locked ? { 'aria-disabled': true, style: { opacity: 0.4, cursor: 'not-allowed' } } : {};
 }
 
-/** Never adds beyond the limit; taking codes out always works, also for a workstation that has more from before the limit. */
-function setErrorCodes(value: unknown) {
+function errorCodeRowProps(option: { value: unknown }): Record<string, unknown> {
+  return lockedRowProps(form.ErrorCodeIds, WORKSTATION_LIMITS.ERROR_CODES_MAX, option);
+}
+
+/** The new codes, or null when they would go beyond the limit; taking codes out always works (also above the limit from before). */
+function limitedCodes(value: unknown, current: string[], limit: number): string[] | null {
   const codeIds = Array.isArray(value) ? value.map((id) => String(id)) : [];
-  if (codeIds.length > WORKSTATION_LIMITS.ERROR_CODES_MAX && codeIds.length >= form.ErrorCodeIds.length) {
+  return codeIds.length > limit && codeIds.length >= current.length ? null : codeIds;
+}
+
+function setErrorCodes(value: unknown) {
+  // linked: the codes are the template's (the field is read-only too)
+  if (form.TemplateId !== null) {
+    return;
+  }
+  const codeIds = limitedCodes(value, form.ErrorCodeIds, WORKSTATION_LIMITS.ERROR_CODES_MAX);
+  if (codeIds === null) {
     return;
   }
   form.ErrorCodeIds = codeIds;
   validationErrors.value = validationErrors.value.filter((error) => error.Field !== 'ErrorCodeIds');
   dirty.value = true;
 }
+
+/* ---------------- type (FEATURE-2026-007) ---------------- */
+
+/** Only EMT has error codes, a template and an account (ADR-05); a cleared type of a new workstation has none of them either. */
+const isEmt = computed(() => form.Type === WORKSTATION_TYPE_EMT);
+
+/** The 4 types in their fixed order, named in the language of the user (FR-02); a stored type this version does not know is added as it is. */
+const typeOptions = computed(() => {
+  const options = WORKSTATION_TYPES.map((type) => ({ value: type as string, name: translate(`WORKSTATION_TYPE_${type}`) }));
+  if (form.Type !== '' && !options.some((option) => option.value === form.Type)) {
+    options.push({ value: form.Type, name: form.Type });
+  }
+  return options;
+});
+
+/** Name of the type; a type this version does not know yet is shown as it is. */
+const typeText = computed(() => (form.Type === '' ? '' : translate(`WORKSTATION_TYPE_${form.Type}`, form.Type)));
+
+/**
+ * Only while creating (BR-04). Only one of the types or '' is taken: the input of a select that is not searchable is not read-only and
+ * still hands typed text to the model (@fsdev/input 2.0.1). Another type than EMT hides error codes, template and account; what was chosen
+ * there is not sent (EX-19).
+ */
+function setType(value: unknown) {
+  if (!isNew.value) {
+    return;
+  }
+  const next = value === null || value === undefined ? '' : String(value);
+  if (next !== '' && !(WORKSTATION_TYPES as readonly string[]).includes(next)) {
+    return;
+  }
+  if (next === form.Type) {
+    return;
+  }
+  form.Type = next;
+  validationErrors.value = validationErrors.value.filter((error) => error.Field !== 'Type');
+  dirty.value = true;
+}
+
+/* ---------------- template (FEATURE-2026-007, ADR-07) ---------------- */
+
+const templatesUnavailable = computed(() => templates.state.value === 'error');
+
+const templateFieldDisabled = computed(() => busy.value || templates.state.value !== 'loaded');
+
+/**
+ * Name of the linked template, kept for when the list does not have it (not loaded, or the template left it): from the loaded record, the
+ * last push, a link made here or a rename done here.
+ */
+const templateNameFallback = ref('');
+
+/** Name of the linked template: from the list when it has it, else the last name known ('' = none). */
+const currentTemplateName = computed(() => templates.find(form.TemplateId)?.Name ?? templateNameFallback.value);
+
+/** Read-only row: the name, '' (dash) without template. */
+const templateText = computed(() => (form.TemplateId === null ? '' : currentTemplateName.value));
+
+function templateOptionName(name: string, codeCount: number): string {
+  return translate('WORKSTATION_TEMPLATE_OPTION').replace('%name%', name).replace('%count%', String(codeCount));
+}
+
+/** "No template" first, then the templates by name with their number of codes (AC-10); a linked template the list lacks stays shown. */
+const templateOptions = computed(() => {
+  const options = [{ value: '', name: translate('WORKSTATION_TEMPLATE_NONE') }, ...templates.templates.value.map((template) => ({ value: template.TemplateId, name: templateOptionName(template.Name, withoutOtherCode(template.ErrorCodeIds).length) }))];
+  if (form.TemplateId !== null && templates.find(form.TemplateId) === undefined) {
+    const name = currentTemplateName.value;
+    options.push({ value: form.TemplateId, name: name !== '' ? templateOptionName(name, form.ErrorCodeIds.length) : translate('WORKSTATION_TEMPLATE_NOT_FOUND') });
+  }
+  return options;
+});
+
+/** Text of the closed Template field (the slot `flyout` shows a string value as it is, so the name is given). */
+const templateDisplay = computed(() => templateOptions.value.find((option) => option.value === (form.TemplateId ?? ''))?.name ?? '');
+
+/** Filter of the template flyout; "No template" stays on top whatever is typed. */
+const templateFilter = useMultiselectFilter(computed(() => templateOptions.value.filter((option) => option.value !== '')));
+const templateListOptions = computed(() => [templateOptions.value[0], ...templateFilter.visibleOptions.value]);
+
+type FlyoutClose = (options?: { refocus?: boolean }) => void;
+
+/** A row of the template list was chosen: hand it to the field and close the list, focus back on the field. */
+function pickTemplate(value: unknown, setValue: (value: unknown) => void, close: FlyoutClose) {
+  close({ refocus: true });
+  setValue(value);
+}
+
+/**
+ * The rows of FlexList have no keyboard handling of their own: each row is a Tab stop, Enter or Space chooses it. Keys on the icon buttons
+ * of a row are theirs (they bubble up to the row).
+ */
+function templateRowProps(setValue: (value: unknown) => void, close: FlyoutClose) {
+  return (option: { value: unknown }): Record<string, unknown> => ({
+    tabindex: 0,
+    'aria-current': option.value === (form.TemplateId ?? '') ? 'true' : undefined,
+    onKeydown: (event: KeyboardEvent) => {
+      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        pickTemplate(option.value, setValue, close);
+      }
+    },
+  });
+}
+
+/** Name of an icon button of a row: the action and the template ("Delete template: Packing"). */
+function templateActionLabel(key: string, templateId: unknown): string {
+  const name = templates.find(String(templateId))?.Name ?? '';
+  return name === '' ? translate(key) : `${translate(key)}: ${name}`;
+}
+
+/** An icon button of a row: the list closes first (without focus on the field), then the dialog opens. */
+function runTemplateAction(close: FlyoutClose, action: () => void) {
+  close();
+  action();
+}
+
+/** Error of the last template action (delete, a template that is gone); '' = none. */
+const templateActionError = ref('');
+const templateError = computed(() => fieldError('TemplateId') || templateActionError.value);
+
+const templateHint = computed(() => {
+  if (templatesUnavailable.value) {
+    return translate('WORKSTATION_TEMPLATES_NOT_LOADED');
+  }
+  // why "Save as template…" is off (EX-03)
+  if (form.TemplateId === null && form.ErrorCodeIds.length === 0) {
+    return translate('WORKSTATION_TEMPLATE_SAVE_AS_EMPTY');
+  }
+  return '';
+});
+
+/** Loads the list again (focus of the field, FR-17, AC-25); also the retry after a list that could not be loaded. */
+function refreshTemplates() {
+  if (canRead.value) {
+    void templates.load();
+  }
+}
+
+function clearTemplateErrors() {
+  validationErrors.value = validationErrors.value.filter((error) => error.Field !== 'TemplateId' && error.Field !== 'ErrorCodeIds');
+  templateActionError.value = '';
+}
+
+/** The form follows the template: its codes, read-only (BR-09). Saved with Save. */
+function linkTemplate(template: WorkstationTemplate) {
+  form.TemplateId = template.TemplateId;
+  form.ErrorCodeIds = withoutOtherCode(template.ErrorCodeIds);
+  templateNameFallback.value = template.Name;
+  clearTemplateErrors();
+  dirty.value = true;
+}
+
+/** "No template" in the field: the codes shown become the workstation's own, free to change; saved with Save (BR-10). */
+function detachTemplate() {
+  if (busy.value || form.TemplateId === null) {
+    return;
+  }
+  form.TemplateId = null;
+  clearTemplateErrors();
+  dirty.value = true;
+}
+
+/** Same codes, any order. */
+function sameCodes(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/** A choice in the Template field. Own codes that are not empty and differ from the template: asked first (BR-09, EX-01). */
+function selectTemplate(value: unknown) {
+  const next = value === null || value === undefined || value === '' ? null : String(value);
+  if (busy.value || next === form.TemplateId) {
+    return;
+  }
+  if (next === null) {
+    detachTemplate();
+    return;
+  }
+  const template = templates.find(next);
+  if (template === undefined) {
+    return;
+  }
+  chooseTemplate(template);
+}
+
+/** Links the form to the template; own codes that are not empty and differ are asked first (BR-09, EX-01). */
+function chooseTemplate(template: WorkstationTemplate) {
+  if (form.TemplateId === null && form.ErrorCodeIds.length > 0 && !sameCodes(form.ErrorCodeIds, withoutOtherCode(template.ErrorCodeIds))) {
+    templateConfirm.ask('replace', template.Name, form.ErrorCodeIds.length, () => linkTemplate(template));
+    return;
+  }
+  linkTemplate(template);
+}
+
+/**
+ * The template is gone (deleted elsewhere — EX-06, AC-26): the list is loaded again and a form linked to it goes back to its own codes, the
+ * ones it shows, so that it can be saved again.
+ */
+function leaveMissingTemplate(templateId: string | null) {
+  refreshTemplates();
+  if (templateId !== null && form.TemplateId === templateId) {
+    form.TemplateId = null;
+    dirty.value = true;
+  }
+}
+
+/** Text of a refused template action that is not a validation of a field. */
+function templateReasonText(response: WorkstationResponse): string {
+  return translate('WORKSTATION_REASON_' + (response.Reason ?? 'Internal'));
+}
+
+function isTemplateGone(response: WorkstationResponse): boolean {
+  return response.Reason === 'NotFound' || (response.ValidationErrors ?? []).some((error) => error.MessageKey === 'WORKSTATION_TEMPLATE_NOT_FOUND');
+}
+
+/* Delete a template of the list (FR-12, BR-12): confirmed with the number of linked workstations; they keep their codes. */
+
+function askDeleteTemplate(templateId: string) {
+  const template = templates.find(templateId);
+  if (busy.value || template === undefined || !canEdit.value) {
+    return;
+  }
+  templateActionError.value = '';
+  templateConfirm.ask('delete', template.Name, templates.countLinked(templateId), () => deleteTemplate(templateId));
+}
+
+async function deleteTemplate(templateId: string) {
+  busy.value = true;
+  const response = await templates.deleteTemplate(templateId);
+  busy.value = false;
+  if (response.Successful === true) {
+    // the backend unlinked the workstations (this one too, if it is saved); the form keeps the codes it shows
+    if (form.TemplateId === templateId) {
+      form.TemplateId = null;
+    }
+    return;
+  }
+  if (isTemplateGone(response)) {
+    leaveMissingTemplate(templateId);
+    templateActionError.value = translate('WORKSTATION_TEMPLATE_NOT_FOUND');
+    return;
+  }
+  templateActionError.value = templateReasonText(response);
+}
+
+/*
+ * One dialog for a template (user, 2026-12-17): "Save as template…" (FR-09: the name, the own codes of the form) and "Update template"
+ * (FR-10, FR-11: name and error codes of a template of the list). The name is checked as on the server (BR-07).
+ */
+
+interface NameDialogState {
+  open: boolean;
+  mode: 'saveAs' | 'add' | 'update';
+  /** update: the template changed by the dialog. */
+  templateId: string;
+  name: string;
+  /** add, update: the error codes of the template (1–8). */
+  codes: string[];
+  /** update: name and codes when the dialog opened (only what differs is sent). */
+  originalName: string;
+  originalCodes: string[];
+  /** Refusals: the one of Name (and of ErrorCodeIds while updating) is shown at its field, the others under the fields. */
+  errors: WorkstationValidationError[];
+  /** A refusal that is not about a field (translated); '' = none. */
+  reasonText: string;
+  busy: boolean;
+}
+
+const nameDialog = reactive<NameDialogState>({ open: false, mode: 'saveAs', templateId: '', name: '', codes: [], originalName: '', originalCodes: [], errors: [], reasonText: '', busy: false });
+
+const NAME_DIALOG_TITLES: Record<NameDialogState['mode'], string> = {
+  saveAs: 'WORKSTATION_TEMPLATE_SAVE_AS_TITLE',
+  add: 'WORKSTATION_TEMPLATE_ADD',
+  update: 'WORKSTATION_TEMPLATE_UPDATE',
+};
+
+/** "Save as template…" takes the codes of the form; the other modes have their own error code field. */
+const nameDialogHasCodes = computed(() => nameDialog.mode !== 'saveAs');
+
+/** Idempotency of "Save as template…" and "Add template": the ClientRequestId is kept while the same template is sent again (e.g. after a timeout). */
+let saveAsToken: string | null = null;
+let saveAsSignature = '';
+
+function dialogFieldError(field: string): string {
+  const found = nameDialog.errors.find((error) => error.Field === field);
+  return found === undefined ? '' : translate(found.MessageKey);
+}
+
+const nameDialogNameError = computed(() => dialogFieldError('Name'));
+const nameDialogCodesError = computed(() => (nameDialogHasCodes.value ? dialogFieldError('ErrorCodeIds') : ''));
+
+/** The fields the dialog shows an error at; the other refusals go under the fields. */
+const nameDialogFields = computed(() => (nameDialogHasCodes.value ? ['Name', 'ErrorCodeIds'] : ['Name']));
+
+const nameDialogOtherErrors = computed(() => [...nameDialog.errors.filter((error) => !nameDialogFields.value.includes(error.Field)).map((error) => translate(error.MessageKey)), ...(nameDialog.reasonText !== '' ? [nameDialog.reasonText] : [])]);
+
+/** Error codes of the dialog: the active ones plus those the template has or had when the dialog opened (BR-17). */
+const dialogCodeOptions = computed(() => errorCodeOptionsFor([...nameDialog.codes, ...nameDialog.originalCodes]));
+const dialogCodeFilter = useMultiselectFilter(dialogCodeOptions);
+
+const nameDialogCodesDisplay = computed(() => (nameDialog.codes.length === 0 ? '' : errorCodesTextOf(nameDialog.codes)));
+
+const nameDialogCodesHint = computed(() => translate('WORKSTATION_ERROR_CODES_COUNT').replace('%count%', String(nameDialog.codes.length)).replace('%max%', String(WORKSTATION_TEMPLATE_LIMITS.ERROR_CODES_MAX)));
+
+function dialogCodeRowProps(option: { value: unknown }): Record<string, unknown> {
+  return lockedRowProps(nameDialog.codes, WORKSTATION_TEMPLATE_LIMITS.ERROR_CODES_MAX, option);
+}
+
+function setTemplateCodes(value: unknown) {
+  const codeIds = limitedCodes(value, nameDialog.codes, WORKSTATION_TEMPLATE_LIMITS.ERROR_CODES_MAX);
+  if (codeIds === null) {
+    return;
+  }
+  nameDialog.codes = codeIds;
+  nameDialog.errors = nameDialog.errors.filter((error) => error.Field !== 'ErrorCodeIds');
+}
+
+function openNameDialog(mode: NameDialogState['mode'], templateId: string, name: string, codes: string[]) {
+  nameDialog.mode = mode;
+  nameDialog.templateId = templateId;
+  nameDialog.name = name;
+  nameDialog.originalName = name;
+  nameDialog.codes = [...codes];
+  nameDialog.originalCodes = [...codes];
+  nameDialog.errors = [];
+  nameDialog.reasonText = '';
+  dialogCodeFilter.setQuery('');
+  nameDialog.open = true;
+}
+
+/** Own codes only; off without codes (EX-03). Create (new form) or Edit (existing form): the permission of the form (BR-15). */
+function openSaveAsTemplate() {
+  if (busy.value || form.TemplateId !== null || form.ErrorCodeIds.length === 0) {
+    return;
+  }
+  templateActionError.value = '';
+  openNameDialog('saveAs', '', '', []);
+}
+
+/** "Add template" next to the filter of the Template list: a new template with its own codes. Same permission as "Save as template…" (BR-15). */
+function openAddTemplate() {
+  if (busy.value) {
+    return;
+  }
+  templateActionError.value = '';
+  openNameDialog('add', '', '', []);
+}
+
+/** "Update template" of a row of the Template list. Edit-Workstations only (BR-15). */
+function openUpdateTemplate(templateId: string) {
+  const template = templates.find(templateId);
+  if (busy.value || template === undefined || !canEdit.value) {
+    return;
+  }
+  templateActionError.value = '';
+  openNameDialog('update', templateId, template.Name, withoutOtherCode(template.ErrorCodeIds));
+}
+
+/** Not while the request runs: its answer still has to land in the form. */
+function closeNameDialog() {
+  if (nameDialog.busy) {
+    return;
+  }
+  nameDialog.open = false;
+}
+
+function setTemplateName(value: unknown) {
+  nameDialog.name = String(value ?? '');
+  nameDialog.errors = nameDialog.errors.filter((error) => error.Field !== 'Name');
+}
+
+function codeCountErrors(codes: string[]): WorkstationValidationError[] {
+  if (codes.length < WORKSTATION_TEMPLATE_LIMITS.ERROR_CODES_MIN) {
+    return [{ Field: 'ErrorCodeIds', MessageKey: 'WORKSTATION_TEMPLATE_ERROR_CODES_REQUIRED' }];
+  }
+  if (codes.length > WORKSTATION_TEMPLATE_LIMITS.ERROR_CODES_MAX) {
+    return [{ Field: 'ErrorCodeIds', MessageKey: 'WORKSTATION_TEMPLATE_ERROR_CODES_TOO_MANY' }];
+  }
+  return [];
+}
+
+/** Same rules as the server (07 §3): name 1–100 after trimming; a template has 1–8 codes (EX-04). */
+function validateTemplateDialog(name: string): WorkstationValidationError[] {
+  const errors: WorkstationValidationError[] = [];
+  if (name === '') {
+    errors.push({ Field: 'Name', MessageKey: 'WORKSTATION_TEMPLATE_NAME_REQUIRED' });
+  } else if (name.length > WORKSTATION_TEMPLATE_LIMITS.NAME_MAX) {
+    errors.push({ Field: 'Name', MessageKey: 'WORKSTATION_TEMPLATE_NAME_TOO_LONG' });
+  }
+  errors.push(...codeCountErrors(nameDialog.mode === 'saveAs' ? form.ErrorCodeIds : nameDialog.codes));
+  return errors;
+}
+
+async function submitTemplateName() {
+  if (nameDialog.busy) {
+    return;
+  }
+  const name = nameDialog.name.trim();
+  nameDialog.reasonText = '';
+  nameDialog.errors = validateTemplateDialog(name);
+  if (nameDialog.errors.length > 0) {
+    return;
+  }
+  if (nameDialog.mode === 'update') {
+    submitTemplateUpdate(name);
+  } else {
+    await createTemplate(name);
+  }
+}
+
+/**
+ * Creates the template at once (BR-14) and links the form to it; the link is saved with Save (AC-14). "Add template": other own codes of the
+ * form are asked first, as with a choice in the Template field (BR-09).
+ */
+async function createTemplate(name: string) {
+  const codes = [...(nameDialog.mode === 'saveAs' ? form.ErrorCodeIds : nameDialog.codes)];
+  const signature = JSON.stringify({ name, codes });
+  if (saveAsToken === null || signature !== saveAsSignature) {
+    saveAsToken = newWorkstationToken();
+    saveAsSignature = signature;
+  }
+  nameDialog.busy = true;
+  busy.value = true;
+  const response = await templates.createTemplate(name, codes, saveAsToken);
+  nameDialog.busy = false;
+  busy.value = false;
+  if (response.Successful === true && response.Template !== undefined) {
+    saveAsToken = null;
+    nameDialog.open = false;
+    chooseTemplate(response.Template);
+    return;
+  }
+  // Token kept only without answer: sending the same template again cannot create it twice.
+  if (response.Reason !== 'Unavailable') {
+    saveAsToken = null;
+  }
+  nameDialog.errors = response.ValidationErrors ?? [];
+  if (nameDialog.errors.length === 0) {
+    nameDialog.reasonText = `${translate('WORKSTATION_TEMPLATE_FAILED')} ${templateReasonText(response)}`;
+  }
+}
+
+/**
+ * "Update template": one update with only what changed (07 §2.2); nothing changed closes the dialog. New codes are asked first with the number
+ * of linked workstations (BR-11); a new name alone is not (the workstations stay linked and get no history entry, BR-13).
+ */
+function submitTemplateUpdate(name: string) {
+  const templateId = nameDialog.templateId;
+  const change: WorkstationTemplateChange = {};
+  if (name !== nameDialog.originalName) {
+    change.Name = name;
+  }
+  const codesChanged = !sameCodes(nameDialog.codes, nameDialog.originalCodes);
+  if (codesChanged) {
+    change.ErrorCodeIds = [...nameDialog.codes];
+  }
+  if (change.Name === undefined && change.ErrorCodeIds === undefined) {
+    nameDialog.open = false;
+    return;
+  }
+  if (codesChanged) {
+    templateConfirm.ask('codes', name, templates.countLinked(templateId), () => sendTemplateUpdate(templateId, change));
+    return;
+  }
+  void sendTemplateUpdate(templateId, change);
+}
+
+async function sendTemplateUpdate(templateId: string, change: WorkstationTemplateChange) {
+  nameDialog.busy = true;
+  busy.value = true;
+  const response = await templates.updateTemplate(templateId, change);
+  nameDialog.busy = false;
+  busy.value = false;
+  if (response.Successful === true && response.Template !== undefined) {
+    nameDialog.open = false;
+    // the linked workstations were written by the backend; their pushes follow (this form's codes as well)
+    if (form.TemplateId === templateId) {
+      templateNameFallback.value = response.Template.Name;
+      if (change.ErrorCodeIds !== undefined) {
+        form.ErrorCodeIds = withoutOtherCode(response.Template.ErrorCodeIds);
+      }
+    }
+    return;
+  }
+  if (isTemplateGone(response)) {
+    nameDialog.open = false;
+    leaveMissingTemplate(templateId);
+    templateActionError.value = translate('WORKSTATION_TEMPLATE_NOT_FOUND');
+    return;
+  }
+  nameDialog.errors = response.ValidationErrors ?? [];
+  if (nameDialog.errors.length === 0) {
+    nameDialog.reasonText = `${translate('WORKSTATION_TEMPLATE_FAILED')} ${templateReasonText(response)}`;
+  }
+}
+
+/**
+ * The codes of a linked workstation follow its template, also in a form that is being edited and in the form on the map (EX-07, AC-27):
+ * every workstation linked to a template carries its codes (ADR-03), so the store shows them as soon as one of them is pushed. This
+ * workstation's own record is taken first. The record only changes when it is pushed, so other pushes do not touch the form.
+ */
+const storedTemplateSource = computed<WorkstationSummary | undefined>(() => {
+  const templateId = form.TemplateId;
+  if (templateId === null) {
+    return undefined;
+  }
+  const workstations = getWorkstations.value ?? [];
+  const own = isNew.value ? undefined : workstations.find((workstation) => workstation.Id === props.workstationId && workstation.TemplateId === templateId);
+  return own ?? workstations.find((workstation) => workstation.TemplateId === templateId);
+});
+
+watch(storedTemplateSource, (source) => {
+  if (source === undefined || form.TemplateId === null || source.TemplateId !== form.TemplateId) {
+    return;
+  }
+  // the order of the template, as stored
+  const codes = withoutOtherCode(source.ErrorCodeIds ?? []);
+  if (codes.join('\n') !== form.ErrorCodeIds.join('\n')) {
+    form.ErrorCodeIds = [...codes];
+  }
+  if (source.TemplateName) {
+    templateNameFallback.value = source.TemplateName;
+  }
+});
 
 /* ---------------- account (FEATURE-2026-006) ---------------- */
 
@@ -448,7 +1227,10 @@ const accountWorkstation = computed(() => createdWorkstation.value ?? detail.val
 /** Whoever may create or edit a workstation may give it its account (backend: Read + Create or Edit). */
 const canAssignAccount = computed(() => canRead.value && (canCreate.value || canEdit.value));
 
-const showAccountNotice = computed(() => accountWorkstation.value !== null && loadState.value === 'loaded' && !removed.value && form.CurrentUserId === '' && canAssignAccount.value && (!isNew.value || createdWorkstation.value !== null));
+/** FEATURE-2026-007: only an EMT workstation has an account (ADR-05). */
+const showAccountNotice = computed(
+  () => isEmt.value && accountWorkstation.value !== null && loadState.value === 'loaded' && !removed.value && form.CurrentUserId === '' && canAssignAccount.value && (!isNew.value || createdWorkstation.value !== null),
+);
 
 const accountErrorText = computed(() => {
   if (accountErrorKey.value === '') {
@@ -583,7 +1365,7 @@ function startChangePosition() {
 
 /**
  * Settings: go to the Visualization page in Standard (the window closes), bring this workstation into view and let the
- * next click on the map set its position (saved at once; Escape keeps the old one). No form opens on the map.
+ * user pick its position there ("Save" in the banner saves it; Escape keeps the old one). No form opens on the map.
  */
 function openInVisualization() {
   if (busy.value) {
@@ -648,11 +1430,15 @@ function applyPickedPosition() {
 
 function fillForm(value: WorkstationDetail) {
   form.Code = value.Code;
+  // FEATURE-2026-007: a workstation saved before the types is EMT with own codes (FR-05)
+  form.Type = value.Type || WORKSTATION_TYPE_EMT;
+  form.TemplateId = value.TemplateId || null;
+  templateNameFallback.value = value.TemplateName ?? '';
   form.Name = value.Name ?? '';
   form.Active = value.Active;
   form.Position = value.Position ?? null;
   form.Description = value.Description ?? '';
-  form.ErrorCodeIds = [...(value.ErrorCodeIds ?? [])];
+  form.ErrorCodeIds = withoutOtherCode(value.ErrorCodeIds ?? []);
   form.CurrentUserId = value.CurrentUserId ?? '';
   form.LocationId = value.LocationId ?? null;
 }
@@ -666,6 +1452,13 @@ function resetState() {
   removed.value = false;
   saveToken = null;
   saveSignature = '';
+  // FEATURE-2026-007: nothing of the template actions of the workstation shown before
+  templateActionError.value = '';
+  templateNameFallback.value = '';
+  templateConfirm.cancel();
+  nameDialog.open = false;
+  saveAsToken = null;
+  saveAsSignature = '';
 }
 
 function setText(field: TextField, value: unknown) {
@@ -678,7 +1471,9 @@ function setActive(value: boolean) {
   dirty.value = true;
 }
 
-const FIELDS = ['Code', 'Name', 'LocationId', 'Description', 'ErrorCodeIds', 'CurrentUserId'];
+const FIELDS = ['Code', 'Type', 'Name', 'LocationId', 'Description'];
+/** FEATURE-2026-007: fields only an EMT workstation shows; for another type their errors are shown with the general notices. */
+const EMT_FIELDS = ['TemplateId', 'ErrorCodeIds', 'CurrentUserId'];
 
 function fieldError(field: string): string {
   const found = validationErrors.value.find((error) => error.Field === field);
@@ -689,7 +1484,7 @@ function fieldError(field: string): string {
 }
 
 /** Errors the form cannot place next to a field. */
-const generalErrors = computed(() => validationErrors.value.filter((error) => !FIELDS.includes(error.Field)));
+const generalErrors = computed(() => validationErrors.value.filter((error) => !FIELDS.includes(error.Field) && !(isEmt.value && EMT_FIELDS.includes(error.Field))));
 
 /** Something to say above the sections (removed, conflict, save failed, errors without a field). */
 const hasNotices = computed(() => removed.value || conflictByName.value !== null || saveErrorKey.value !== '' || generalErrors.value.length > 0 || showAccountNotice.value);
@@ -703,7 +1498,11 @@ function validate(): WorkstationValidationError[] {
   if (form.Description.trim().length > WORKSTATION_LIMITS.DESCRIPTION_MAX) {
     errors.push({ Field: 'Description', MessageKey: 'WORKSTATION_DESCRIPTION_TOO_LONG' });
   }
-  if (form.ErrorCodeIds.length > WORKSTATION_LIMITS.ERROR_CODES_MAX) {
+  // FEATURE-2026-007: a new workstation needs one of the types (AC-02); own codes only (a template brings its own, BR-09)
+  if (isNew.value && !(WORKSTATION_TYPES as readonly string[]).includes(form.Type)) {
+    errors.push({ Field: 'Type', MessageKey: form.Type === '' ? 'WORKSTATION_TYPE_REQUIRED' : 'WORKSTATION_TYPE_INVALID' });
+  }
+  if (isEmt.value && form.TemplateId === null && form.ErrorCodeIds.length > WORKSTATION_LIMITS.ERROR_CODES_MAX) {
     errors.push({ Field: 'ErrorCodeIds', MessageKey: 'WORKSTATION_ERROR_CODES_TOO_MANY' });
   }
   return errors;
@@ -755,17 +1554,37 @@ function reload() {
   void load();
 }
 
-function buildPayload() {
-  return {
+/** The fields create and update have in common (07 §2.1); `Type` is only sent when creating. */
+interface WorkstationSavePayload {
+  Name: string;
+  Active: boolean;
+  Position: WorkstationPosition | null;
+  Description: string;
+  LocationId: string | null;
+  TemplateId: string | null;
+  ErrorCodeIds?: string[];
+}
+
+function buildPayload(): WorkstationSavePayload {
+  const payload: WorkstationSavePayload = {
     Name: form.Name.trim(),
     Active: form.Active,
     Position: form.Position,
     Description: form.Description.trim(),
-    ErrorCodeIds: [...form.ErrorCodeIds],
     // FEATURE-2026-006: CurrentUserId is never sent (the backend keeps the stored one); the account is assigned with its own message
     // always sent (null = none); also while the catalog is unavailable, so a stored id is never cleared by accident
     LocationId: form.LocationId,
+    // FEATURE-2026-007: always sent (null = own codes); also while the templates could not be loaded, so the link is kept (EX-08)
+    TemplateId: isEmt.value ? form.TemplateId : null,
   };
+  if (!isEmt.value) {
+    // only EMT has error codes (ADR-05, EX-19): what was chosen before the type changed is not saved
+    payload.ErrorCodeIds = [];
+  } else if (form.TemplateId === null) {
+    payload.ErrorCodeIds = [...form.ErrorCodeIds];
+  }
+  // linked: no codes; the backend takes those of the template, so an older form never overwrites newer codes of the template (AC-27, RV-04)
+  return payload;
 }
 
 /** One Save for every change (A-46): create with `Position` (Visible+Create) or update with `Position`/null and `ExpectedVersion` (Visible+Edit). */
@@ -782,15 +1601,16 @@ async function save() {
   }
 
   const payload = buildPayload();
-  const signature = JSON.stringify({ id: props.workstationId, code: form.Code.trim(), version: detail.value?.Version, ...payload });
+  const signature = JSON.stringify({ id: props.workstationId, code: form.Code.trim(), version: detail.value?.Version, type: isNew.value ? form.Type : undefined, ...payload });
   if (saveToken === null || signature !== saveSignature) {
     saveToken = newWorkstationToken();
     saveSignature = signature;
   }
 
   busy.value = true;
+  // FEATURE-2026-007: the type only with create; it cannot change afterwards (BR-04, RV-04)
   const response = isNew.value
-    ? await sendWorkstationRequest<IFuncResponseCreateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcCreateWorkstation: '', ...payload }, saveToken)
+    ? await sendWorkstationRequest<IFuncResponseCreateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcCreateWorkstation: '', Type: form.Type, ...payload }, saveToken)
     : await sendWorkstationRequest<IFuncResponseUpdateWorkstation>({ ID: WORKSTATION_MESSAGE_ID, funcUpdateWorkstation: '', WorkstationId: props.workstationId, ExpectedVersion: detail.value?.Version ?? 0, ...payload }, saveToken);
 
   if (response.Successful === true) {
@@ -800,8 +1620,9 @@ async function save() {
     if (saved !== undefined) {
       store.commit(`${WORKSTATION_STORE_KEY}/upsertWorkstation`, saved);
     }
-    // FEATURE-2026-006: workstation first, then its account (login = the code the IdManager just gave it)
-    if (isNew.value && saved !== undefined && saved.CurrentUserId === null && canAssignAccount.value && !(await provisionAccount(saved))) {
+    // FEATURE-2026-006: workstation first, then its account (login = the code the IdManager just gave it); FEATURE-2026-007: EMT only
+    const savedIsEmt = (saved?.Type || form.Type) === WORKSTATION_TYPE_EMT;
+    if (isNew.value && saved !== undefined && saved.CurrentUserId === null && savedIsEmt && canAssignAccount.value && !(await provisionAccount(saved))) {
       // saved without account: the window shows the saved workstation and offers to try again
       createdWorkstation.value = saved;
       detail.value = saved;
@@ -821,6 +1642,10 @@ async function save() {
       validationErrors.value = response.ValidationErrors ?? [];
       assignedWorkstation.value = [response.AssignedWorkstationCode, response.AssignedWorkstationName].filter(Boolean).join(' ');
       saveToken = null;
+      // FEATURE-2026-007: the template was deleted meanwhile (EX-06, AC-26): own codes as shown, the next Save stores them; the error stays at the field
+      if (validationErrors.value.some((error) => error.MessageKey === 'WORKSTATION_TEMPLATE_NOT_FOUND')) {
+        leaveMissingTemplate(form.TemplateId);
+      }
       break;
     case 'CodeExists':
       validationErrors.value = [{ Field: 'Code', MessageKey: 'WORKSTATION_CODE_EXISTS' }];
@@ -851,13 +1676,21 @@ onMounted(() => {
   void load();
   if (canRead.value) {
     void loadOptions();
+    // FEATURE-2026-007: the templates of the Template field (loaded again whenever the field gets the focus)
+    refreshTemplates();
   }
 });
 
 /** The window may stay open while another table row is picked; then it shows that one. */
 watch(
   () => [props.workstationId, props.context, props.position],
-  () => void load(),
+  () => {
+    void load();
+    // a list of templates that could not be loaded is tried again with the next workstation
+    if (templatesUnavailable.value) {
+      refreshTemplates();
+    }
+  },
 );
 
 /**
@@ -875,7 +1708,9 @@ watch(getLastChanged, (change) => {
   if (!isSettings.value) {
     return;
   }
-  if (!dirty.value && !busy.value && (detail.value === undefined || (change.Workstation?.Version ?? 0) > detail.value.Version)) {
+  // FEATURE-2026-007: nor while a template dialog is open (the codes follow the push anyway)
+  const templateActionOpen = nameDialog.open || templateConfirm.open.value;
+  if (!dirty.value && !busy.value && !templateActionOpen && (detail.value === undefined || (change.Workstation?.Version ?? 0) > detail.value.Version)) {
     void load();
   }
 });
@@ -930,6 +1765,34 @@ watch(getLastChanged, (change) => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+/* A field with one button on its right (error codes + "Save as template"): the field takes the rest of the row. */
+.ws-field-with-action {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ws-field-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Filter of the Template list with "Add template" on its right. */
+.ws-flyout-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The icon buttons "Update template" / "Delete template" at the end of a row of the Template list (FEATURE-2026-007). */
+.ws-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Body of the template dialog (FEATURE-2026-007): name, error codes (update), and a refusal under them. */
+.ws-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 /* The buttons have no wrapper: only the space between them (and above, when they wrap). */
 .ws-action-button {

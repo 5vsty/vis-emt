@@ -19,7 +19,7 @@
           <span class="change-field">{{ $translate(fieldLabel(change.FieldName)) }}</span>
           <div class="change-values">
             <span class="change-new">{{ displayValue(change.FieldName, change.NewValue) }}</span>
-            <span class="change-old">{{ displayValue(change.FieldName, change.OldValue) }}</span>
+            <span v-if="showOldValue(change)" class="change-old">{{ displayValue(change.FieldName, change.OldValue) }}</span>
           </div>
         </div>
       </div>
@@ -29,7 +29,7 @@
 
 <script setup lang="ts">
 import { formatDateTime, useTranslate } from '@/utils/format';
-import type { WorkstationHistoryItem } from '../types';
+import type { WorkstationHistoryChange, WorkstationHistoryItem } from '../types';
 
 /** History of a workstation, newest first as the backend sends it (07: `WorkstationDetail.History`). */
 defineProps<{
@@ -49,10 +49,18 @@ const FIELD_LABELS: Record<string, string> = {
   ErrorCodes: 'WORKSTATION_ERROR_CODES',
   // FEATURE-2026-006: the user of a workstation is its account
   CurrentUser: 'WORKSTATION_ACCOUNT',
+  // FEATURE-2026-007 (07 §6): linked / unlinked template (values = names), and the template that changed the codes of the same entry
+  Template: 'WORKSTATION_TEMPLATE',
+  TemplateSource: 'WORKSTATION_HISTORY_TEMPLATE_SOURCE',
 };
 
 function fieldLabel(fieldName: string): string {
   return FIELD_LABELS[fieldName] ?? fieldName;
+}
+
+/** TemplateSource only names the template (its old value is always empty): no struck-through dash under it. */
+function showOldValue(change: WorkstationHistoryChange): boolean {
+  return !(change.FieldName === 'TemplateSource' && (change.OldValue === null || change.OldValue === ''));
 }
 
 /** Translation keys the backend may put into a value instead of a text it does not have (removed code, unknown user). */
@@ -60,6 +68,9 @@ const VALUE_KEYS = ['WORKSTATION_ERROR_CODE_REMOVED', 'WORKSTATION_UNKNOWN_USER'
 
 function displayValue(fieldName: string, value: string | null): string {
   if (value === null || value === '') {
+    if (fieldName === 'Template') {
+      return translate('WORKSTATION_TEMPLATE_NONE');
+    }
     return fieldName === 'CurrentUser' ? translate('WORKSTATION_NO_ACCOUNT') : '-';
   }
   if (fieldName === 'Active') {

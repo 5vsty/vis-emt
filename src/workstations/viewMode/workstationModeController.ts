@@ -4,7 +4,7 @@ import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { failedResponse } from '@fsdev/overlay';
 import { MAP_CONTEXT_EVENTS, WORKSTATION_MARKER_LAYER_LABEL, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
 import { closeWorkstationWindows, emitChangeMode, openWorkstationWindow, requestHallCatalog, requestMapContext, requestMapFocus, switchToVisualizationPage } from '../hostEvents';
-import { setMarkerMode } from '../markerProvider';
+import { setMarkerMode, setPendingMarker } from '../markerProvider';
 import { beginPlacement, cancelPlacement, getActivePlacementSessionId, newPlacementId } from '../placement/placementClient';
 import { fromPickedPosition } from '../position';
 import { newWorkstationToken, sendWorkstationRequest } from '../requests';
@@ -104,6 +104,7 @@ function startPicking(effect: Extract<WorkstationModeEffect, { type: 'startPicki
     entry: effect.entry,
     subject: resolveSubject(effect.subject),
     requiredPermission: effect.requires === 'create' ? WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE : WORKSTATION_PERMISSIONS.PERMISSIONS.EDIT,
+    canSave: effect.canSave,
     onEnded: (outcome) => dispatch({ type: 'pickingEnded', sessionId: outcome.sessionId, reason: outcome.reason, rejectReason: outcome.rejectReason, position: fromPickedPosition(outcome.position), nextSessionId: newPlacementId() }),
   });
   if (begun === null) {
@@ -112,7 +113,7 @@ function startPicking(effect: Extract<WorkstationModeEffect, { type: 'startPicki
   }
 }
 
-/** Notice when the clicked point of "Open in Visualization" could not be saved. */
+/** Notice when the point chosen with "Open in Visualization" could not be saved. */
 function positionNotSavedKey(reason: WorkstationReason | undefined): string {
   switch (reason) {
     case 'NotFound':
@@ -125,7 +126,7 @@ function positionNotSavedKey(reason: WorkstationReason | undefined): string {
 }
 
 /**
- * Settings "Open in Visualization" (no form): saves the clicked point as the position of the workstation. The other
+ * Settings "Open in Visualization" (no form): saves the picked point as the position of the workstation. The other
  * fields and the version come from the backend right before the save (as the error code window does), so nothing
  * saved in between is overwritten; CurrentUserId is left out (the backend keeps it). Success shows itself: the store
  * takes the saved workstation and its marker moves.
@@ -164,6 +165,26 @@ async function saveWorkstationPosition(workstationId: string, position: Workstat
   } catch (error) {
     console.error(`${LOG_PREFIX} saving the position failed`, error);
     failedResponse(WORKSTATION_MARKER_LAYER_LABEL, positionNotSavedKey(undefined));
+  }
+}
+
+/**
+ * Settings "Open in Visualization": the picked, not yet saved point is drawn like the one of an open form (pending marker
+ * instead of the stored one). It stays until the save is done; a newer point (next step already running) is kept.
+ */
+const unsavedOwner = {};
+let unsavedRevision = 0;
+
+function showUnsavedPosition(workstationId: string, position: WorkstationPosition | null) {
+  unsavedRevision += 1;
+  setPendingMarker(position === null ? null : { workstationId, position, label: '' }, unsavedOwner);
+}
+
+async function savePickedPosition(workstationId: string, position: WorkstationPosition) {
+  const revision = unsavedRevision;
+  await saveWorkstationPosition(workstationId, position);
+  if (revision === unsavedRevision) {
+    showUnsavedPosition(workstationId, null);
   }
 }
 
@@ -222,7 +243,10 @@ function runEffect(effect: WorkstationModeEffect) {
       break;
     }
     case 'savePosition':
-      void saveWorkstationPosition(effect.workstationId, effect.position);
+      void savePickedPosition(effect.workstationId, effect.position);
+      break;
+    case 'unsavedPosition':
+      showUnsavedPosition(effect.workstationId, effect.position);
       break;
     case 'notify':
       failedResponse(WORKSTATION_MARKER_LAYER_LABEL, effect.key);
@@ -244,9 +268,9 @@ export function changePosition(workstationId: string) {
  * Settings "Open in Visualization": closes the window, switches to the Visualization page and, when another mode
  * is shown, goes back to Standard as soon as the map is active (`CHANGE_MODE`, once). `startAdd` (Settings
  * "Create"): then starts the placement step of a new workstation right away. `moveWorkstationId` (window of an
- * existing workstation): then brings its position into view and starts its placement step, without a form; the
- * clicked point is saved at once, Escape keeps the old position. `position`: its stored position as the window loaded
- * it (brought into view; without it the one in the store is used).
+ * existing workstation): then brings its position into view and starts its placement step, without a form;
+ * each click moves its marker, "Save" in the banner saves it, Escape keeps the old position. `position`: its stored
+ * position as the window loaded it (brought into view; without it the one in the store is used).
  */
 export function openWorkstationModeOnMap(options: { startAdd?: boolean; moveWorkstationId?: string; position?: WorkstationPosition | null } = {}) {
   const moveWorkstationId = options.moveWorkstationId !== undefined && options.moveWorkstationId !== '' ? options.moveWorkstationId : undefined;
