@@ -74,13 +74,13 @@ function toneStatusOf(code: ErrorCodeOption): string | undefined {
   return state === 'Normal' ? undefined : TILE_STATE_TONE_STATUS[state];
 }
 
-/** The tone that fills a tile (StatusColors, for the statuses in ReportPage.ColoredTiles); otherwise the tile stays white. */
+/** The tone that fills a tile (StatusColors, for the statuses in ReportPage.ColoredTiles); otherwise the tile keeps its grey surface (#f5f5f5). */
 function tileToneOf(code: ErrorCodeOption): StatusTone | undefined {
   const status = toneStatusOf(code);
   return status === undefined ? undefined : tileTone(status);
 }
 
-/** The tone of the tag on a white tile. */
+/** The tone of the tag (it has a white background on every tile). */
 function tagToneOf(code: ErrorCodeOption): StatusTone {
   return statusTone(toneStatusOf(code) ?? '');
 }
@@ -150,7 +150,8 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
   padding: var(--emt-tile-top-room) 16px;
   border: 1px solid var(--outline, #e3e3e3);
   border-radius: 6px;
-  background-color: var(--background-primary-interface, #ffffff);
+  /* Not reported: a light grey surface, not white (designer trial 2026-12-21: the white tiles were too bright); --neutral-50 = #f5f5f5, dark title 11.6:1. */
+  background-color: var(--neutral-50, #f5f5f5);
   color: var(--text-body, #343437);
   font: inherit;
   line-height: 1.25;
