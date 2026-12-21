@@ -9,15 +9,14 @@ export function gridCodes(codes: readonly ErrorCodeOption[]): ErrorCodeOption[] 
   return [...codes.filter((code) => !code.IsOther), ...codes.filter((code) => code.IsOther)];
 }
 
-/** The fixed layout of the grid: columns and rows depend only on the number of tiles (<= 4: 2x2, <= 6: 3x2, <= 9: 3x3). */
+/**
+ * The fixed layout of the grid: always 3 tiles in a row (feedback 2026-12-21: 4 tiles were shown 2x2), the rows depend only on the number of tiles
+ * (1-3: 1 row, 4-6: 2 rows, 7-9: 3 rows). A tile keeps the same width whatever the number of tiles.
+ */
+export const GRID_COLUMNS = 3;
+
 export function gridLayout(tileCount: number): { columns: number; rows: number } {
-  if (tileCount <= 4) {
-    return { columns: 2, rows: 2 };
-  }
-  if (tileCount <= 6) {
-    return { columns: 3, rows: 2 };
-  }
-  return { columns: 3, rows: Math.ceil(tileCount / 3) };
+  return { columns: GRID_COLUMNS, rows: Math.max(1, Math.ceil(tileCount / GRID_COLUMNS)) };
 }
 
 /** The state of a tile (design 4.1), derived only from the ButtonState of the newest error of the code, never stored. */

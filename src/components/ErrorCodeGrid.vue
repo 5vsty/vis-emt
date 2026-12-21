@@ -117,7 +117,7 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
   /* A row may grow up to 15rem (feedback 2026-12-17: the reporter works on an iPad, 9 tiles there left half the screen empty); it shrinks on lower screens. */
   --emt-tile-max-height: 15rem;
   /* The columns share the whole width (no gap on the right, feedback 2026-12-11); only the height of a row is limited. */
-  grid-template-columns: repeat(var(--emt-grid-columns, 2), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--emt-grid-columns, 3), minmax(0, 1fr));
   grid-template-rows: repeat(var(--emt-grid-rows, 2), minmax(0, var(--emt-tile-max-height)));
   /* The rows start at the top, under the workstation line. */
   align-content: start;
