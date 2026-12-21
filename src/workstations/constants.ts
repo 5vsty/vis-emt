@@ -99,7 +99,11 @@ export const PLACEMENT_EVENTS = {
 export const WORKSTATION_PLACEMENT_CONFIRM_LABEL = 'WORKSTATION_PLACEMENT_USE_POINT';
 
 /** Save button of the banner, sent as `saveLabel` (only "Open in Visualization" of an existing workstation). */
-export const WORKSTATION_PLACEMENT_SAVE_LABEL = 'WORKSTATION_SAVE';
+export const WORKSTATION_PLACEMENT_SAVE_LABEL = 'WORKSTATION_SAVE_POSITION';
+
+/** Instruction of the banner, sent as `hintLabel`: no point picked yet / a picked point of an existing workstation is not saved yet. */
+export const WORKSTATION_PLACEMENT_HINT_LABEL = 'WORKSTATION_PLACEMENT_CLICK_HINT';
+export const WORKSTATION_PLACEMENT_PICKED_HINT_LABEL = 'WORKSTATION_PLACEMENT_PICKED_HINT';
 
 /** `subject.label` of "Add workstation" (07 §5.4; V translates it). */
 export const WORKSTATION_NEW_SUBJECT_KEY = 'WORKSTATION_NEW_SUBJECT';
@@ -151,6 +155,8 @@ export const WORKSTATION_HOST_EVENTS = {
   /** Payload is the new state string, e.g. 'CONNECTED' (WebApplication `store/modules/connectionState.js`). */
   CONFIGURATOR_CONNECTION_STATE_EVENT: 'CONFIGURATOR_CONNECTION_STATE_EVENT',
   CONNECTED: 'CONNECTED',
+  /** Shell `TOAST_EVENTS.EVENT_SHOW_TOAST`: `{ variant, title, message?, duration? }`, title/message are translation keys. */
+  EVENT_SHOW_TOAST: 'EVENT_SHOW_TOAST',
 } as const;
 
 /** Field limits, same as the server rules (07 §3.3). */

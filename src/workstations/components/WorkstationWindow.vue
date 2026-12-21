@@ -10,6 +10,12 @@
     <form v-else class="ws-form" novalidate @submit.prevent="save">
       <div class="ws-body">
         <div v-if="hasNotices" class="ws-notices">
+          <!--
+            Account (FEATURE-2026-006): a new EMT workstation gets its own login-only account in UserManager when it is saved
+            (login = its code, the default password) with Report-Errors; shown first, right under the title.
+          -->
+          <FlexCallout v-if="showAccountNewHint" tone="info" icon="icon-info">{{ $translate('WORKSTATION_ACCOUNT_NEW_HINT') }}</FlexCallout>
+
           <!-- Removed by someone else while open (EX-11, EX-42, AC-95): nothing can be saved any more. -->
           <FlexCallout v-if="removed" tone="error" icon="icon-warning">{{ $translate('WORKSTATION_NOT_AVAILABLE') }}</FlexCallout>
 
@@ -229,6 +235,7 @@
                       :model-value="form.ErrorCodeIds"
                       :display-value="errorCodesDisplay"
                       :label="$translate('WORKSTATION_ERROR_CODES')"
+                      :placeholder="$translate('WORKSTATION_ERROR_CODES_PLACEHOLDER')"
                       :disabled="optionsDisabled"
                       :readonly="errorCodesReadonly"
                       :invalid="errorCodesError !== ''"
@@ -260,12 +267,10 @@
               </EmtField>
 
               <!--
-                Account (FEATURE-2026-006): no user is picked any more. The workstation is saved first, then it gets its own login-only
-                account in UserManager (login = its code, the default password) with Report-Errors. A new workstation only says so; a saved
+                Account (FEATURE-2026-006): no user is picked any more. A new workstation only says so in the notices on top; a saved
                 one shows its account read-only (password and removal in UserManager). Without account: the notice above offers to create it.
               -->
-              <FlexCallout v-if="isNew" tone="info" icon="icon-info">{{ $translate('WORKSTATION_ACCOUNT_NEW_HINT') }}</FlexCallout>
-              <EmtField v-else :id="ids.user" inline size="s" :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
+              <EmtField v-if="!isNew" :id="ids.user" inline size="s" :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
                 <template #default="{ describedBy }">
                   <FlexInput :id="ids.user" size="s" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
                 </template>
@@ -317,16 +322,16 @@
 
       <!--
         Docked at the bottom of the right sheet, under the scrolling sections. One Save for every change incl. the position (A-46); Delete only
-        in the form on the map (A-48, A-25: not in Settings); "Open in Visualization" only in Settings.
+        in the form on the map (A-48, A-25: not in Settings). In Settings, "Change position" opens the workstation in the visualization.
       -->
       <div class="ws-footer">
-        <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
+        <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate(isNew ? 'WORKSTATION_CREATE' : 'WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
         <FlexButton
           v-if="editable && isSettings && !noDrawing"
           type="Secondary"
           size="M"
           icon-type="icon-location_ico"
-          :text="$translate('WORKSTATION_OPEN_IN_VISUALIZATION')"
+          :text="$translate('WORKSTATION_MOVE_POSITION')"
           :state="busy ? 'Disabled' : 'Default'"
           :handle-click="openInVisualization"
         />
@@ -364,6 +369,7 @@
       @close="closeNameDialog"
     >
       <div class="ws-dialog-body">
+        <p v-if="nameDialog.mode === 'saveAs'" class="ws-dialog-description">{{ translate('WORKSTATION_TEMPLATE_SAVE_AS_DESCRIPTION') }}</p>
         <EmtField :id="ids.templateName" required :label="translate('WORKSTATION_TEMPLATE_NAME')" :error="nameDialogNameError">
           <template #default="{ describedBy }">
             <FlexInput
@@ -767,16 +773,12 @@ const currentTemplateName = computed(() => templates.find(form.TemplateId)?.Name
 /** Read-only row: the name, '' (dash) without template. */
 const templateText = computed(() => (form.TemplateId === null ? '' : currentTemplateName.value));
 
-function templateOptionName(name: string, codeCount: number): string {
-  return translate('WORKSTATION_TEMPLATE_OPTION').replace('%name%', name).replace('%count%', String(codeCount));
-}
-
-/** "No template" first, then the templates by name with their number of codes (AC-10); a linked template the list lacks stays shown. */
+/** "No template" first, then the templates by name; a linked template the list lacks stays shown. */
 const templateOptions = computed(() => {
-  const options = [{ value: '', name: translate('WORKSTATION_TEMPLATE_NONE') }, ...templates.templates.value.map((template) => ({ value: template.TemplateId, name: templateOptionName(template.Name, withoutOtherCode(template.ErrorCodeIds).length) }))];
+  const options = [{ value: '', name: translate('WORKSTATION_TEMPLATE_NONE') }, ...templates.templates.value.map((template) => ({ value: template.TemplateId, name: template.Name }))];
   if (form.TemplateId !== null && templates.find(form.TemplateId) === undefined) {
     const name = currentTemplateName.value;
-    options.push({ value: form.TemplateId, name: name !== '' ? templateOptionName(name, form.ErrorCodeIds.length) : translate('WORKSTATION_TEMPLATE_NOT_FOUND') });
+    options.push({ value: form.TemplateId, name: name !== '' ? name : translate('WORKSTATION_TEMPLATE_NOT_FOUND') });
   }
   return options;
 });
@@ -832,10 +834,6 @@ const templateError = computed(() => fieldError('TemplateId') || templateActionE
 const templateHint = computed(() => {
   if (templatesUnavailable.value) {
     return translate('WORKSTATION_TEMPLATES_NOT_LOADED');
-  }
-  // why "Save as template…" is off (EX-03)
-  if (form.TemplateId === null && form.ErrorCodeIds.length === 0) {
-    return translate('WORKSTATION_TEMPLATE_SAVE_AS_EMPTY');
   }
   return '';
 });
@@ -917,6 +915,14 @@ function leaveMissingTemplate(templateId: string | null) {
 /** Text of a refused template action that is not a validation of a field. */
 function templateReasonText(response: WorkstationResponse): string {
   return translate('WORKSTATION_REASON_' + (response.Reason ?? 'Internal'));
+}
+
+/** Text of a template that could not be saved (dialog of "Save as template…", "Add template", "Update template"). */
+function templateSaveFailedText(response: WorkstationResponse): string {
+  if (response.Reason === 'Unavailable') {
+    return translate('WORKSTATION_TEMPLATE_SAVE_UNAVAILABLE');
+  }
+  return `${translate('WORKSTATION_TEMPLATE_FAILED')} ${templateReasonText(response)}`;
 }
 
 function isTemplateGone(response: WorkstationResponse): boolean {
@@ -1146,7 +1152,7 @@ async function createTemplate(name: string) {
   }
   nameDialog.errors = response.ValidationErrors ?? [];
   if (nameDialog.errors.length === 0) {
-    nameDialog.reasonText = `${translate('WORKSTATION_TEMPLATE_FAILED')} ${templateReasonText(response)}`;
+    nameDialog.reasonText = templateSaveFailedText(response);
   }
 }
 
@@ -1200,7 +1206,7 @@ async function sendTemplateUpdate(templateId: string, change: WorkstationTemplat
   }
   nameDialog.errors = response.ValidationErrors ?? [];
   if (nameDialog.errors.length === 0) {
-    nameDialog.reasonText = `${translate('WORKSTATION_TEMPLATE_FAILED')} ${templateReasonText(response)}`;
+    nameDialog.reasonText = templateSaveFailedText(response);
   }
 }
 
@@ -1514,7 +1520,10 @@ function fieldError(field: string): string {
 const generalErrors = computed(() => validationErrors.value.filter((error) => !FIELDS.includes(error.Field) && !(isEmt.value && EMT_FIELDS.includes(error.Field))));
 
 /** Something to say above the sections (removed, conflict, save failed, errors without a field). */
-const hasNotices = computed(() => removed.value || conflictByName.value !== null || saveErrorKey.value !== '' || generalErrors.value.length > 0 || showAccountNotice.value);
+/** Hint of a new EMT workstation that it gets an account when it is saved (on top of the form). */
+const showAccountNewHint = computed(() => isNew.value && editable.value && isEmt.value);
+
+const hasNotices = computed(() => showAccountNewHint.value || removed.value || conflictByName.value !== null || saveErrorKey.value !== '' || generalErrors.value.length > 0 || showAccountNotice.value);
 
 /** Same rules as the server (07 §3.3), so most mistakes are shown without a round trip. */
 function validate(): WorkstationValidationError[] {
@@ -1843,6 +1852,10 @@ watch(getLastChanged, (change) => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+/* What "Save as template…" does, above the name field. */
+.ws-dialog-description {
+  margin: 0 0 0.5rem;
 }
 /* FlexCheckbox fills a checked box with --primary-dark-100, which WebApplication does not declare: same fallback as the error code window. */
 .ws-window :deep(.el-checkbox__input.is-checked .el-checkbox__inner),

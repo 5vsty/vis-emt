@@ -1,7 +1,7 @@
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { v4 as uuidv4 } from 'uuid';
-import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_MAP_VIEW_MODE, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, WORKSTATION_PLACEMENT_SAVE_LABEL, type WorkstationPermission } from '../constants';
+import { PLACEMENT_EVENTS, WORKSTATION_PERMISSIONS, WORKSTATION_MAP_VIEW_MODE, WORKSTATION_PLACEMENT_CONFIRM_LABEL, WORKSTATION_PLACEMENT_HINT_LABEL, WORKSTATION_PLACEMENT_PICKED_HINT_LABEL, WORKSTATION_PLACEMENT_PROVIDER_ID, WORKSTATION_PLACEMENT_SAVE_LABEL, type WorkstationPermission } from '../constants';
 import { getWorkstationConfig } from '../config';
 import { hasWorkstationPermission } from '../useWorkstationPermission';
 import { initialPlacementClientState, needsPlacementTimer, reducePlacementClient, type PlacementClientEffect, type PlacementClientEvent, type PlacementClientState, type PlacementOutcome } from './placementClientState';
@@ -38,6 +38,8 @@ export interface BeginPlacementOptions extends PlacementSessionHandlers {
   requiredPermission: WorkstationPermission;
   /** Set: the banner on the map has a "Save" button (ends the step with 'save'), enabled when true. */
   canSave?: boolean;
+  /** True: the banner says that a point is picked and not saved yet; otherwise it asks for a point. */
+  positionPicked?: boolean;
 }
 
 let started = false;
@@ -169,6 +171,7 @@ export function beginPlacement(options: BeginPlacementOptions): string | null {
       // Never set: Visualization would bring its hall into view (zoom/pan) at every step start.
       current: null,
       confirmLabel: WORKSTATION_PLACEMENT_CONFIRM_LABEL,
+      hintLabel: options.positionPicked === true ? WORKSTATION_PLACEMENT_PICKED_HINT_LABEL : WORKSTATION_PLACEMENT_HINT_LABEL,
       ...(options.canSave === undefined ? {} : { saveLabel: WORKSTATION_PLACEMENT_SAVE_LABEL, canSave: options.canSave }),
       hallLabels: config?.HallLabels ?? {},
       floorLabels: config?.FloorLabels ?? {},

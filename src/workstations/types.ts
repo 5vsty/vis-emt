@@ -207,6 +207,8 @@ export interface PlacementRequest {
   current: PlacementCurrent | null;
   /** Translation key of the confirm button (`WORKSTATION_PLACEMENT_CONFIRM_LABEL`). */
   confirmLabel: string;
+  /** Translation key of the banner's instruction (instead of V's own click hint). */
+  hintLabel?: string;
   /** Translation key: V's banner gets a Save button, which ends the step with 'save'. */
   saveLabel?: string;
   /** Save button enabled, i.e. a point was picked before. */

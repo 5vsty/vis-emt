@@ -89,8 +89,8 @@ export type WorkstationModeEffect =
   | { type: 'closeWindows' }
   | { type: 'requestCatalog' }
   | { type: 'openForm'; formId: number; workstationId: string; position: WorkstationPosition | null }
-  /** `canSave` set: the banner has a "Save" button, enabled when true. */
-  | { type: 'startPicking'; sessionId: string; entry: PlacementEntry; subject: { id: string | null; label: string }; requires: 'create' | 'edit'; canSave?: boolean }
+  /** `canSave` set: the banner has a "Save" button, enabled when true. `positionPicked`: an existing workstation has a picked, unsaved point (banner text). */
+  | { type: 'startPicking'; sessionId: string; entry: PlacementEntry; subject: { id: string | null; label: string }; requires: 'create' | 'edit'; canSave?: boolean; positionPicked: boolean }
   | { type: 'cancelPicking'; sessionId: string }
   /** The open form of a new workstation takes this point (not saved yet). */
   | { type: 'repositionForm'; formId: number; position: WorkstationPosition }
@@ -252,7 +252,7 @@ function startAdd(state: WorkstationModeState, effects: WorkstationModeEffect[],
     return state;
   }
   const next = closeEverything(state, effects);
-  effects.push({ type: 'startPicking', sessionId, entry: 'add', subject: { id: null, label: WORKSTATION_NEW_SUBJECT_KEY }, requires: 'create' });
+  effects.push({ type: 'startPicking', sessionId, entry: 'add', subject: { id: null, label: WORKSTATION_NEW_SUBJECT_KEY }, requires: 'create', positionPicked: false });
   return { ...next, picking: { sessionId, entry: 'add', workstationId: null, repositionFormId: null, unsavedPosition: null } };
 }
 
@@ -265,7 +265,7 @@ function startMove(state: WorkstationModeState, effects: WorkstationModeEffect[]
   if (!state.inMode || state.picking !== null || !state.permissions.read || !state.permissions.edit || !state.dataAvailable) {
     return state;
   }
-  effects.push({ type: 'startPicking', sessionId, entry: 'move', subject: { id: workstationId, label: '' }, requires: 'edit', canSave: unsavedPosition !== null });
+  effects.push({ type: 'startPicking', sessionId, entry: 'move', subject: { id: workstationId, label: '' }, requires: 'edit', canSave: unsavedPosition !== null, positionPicked: unsavedPosition !== null });
   return { ...state, picking: { sessionId, entry: 'move', workstationId, repositionFormId: null, unsavedPosition } };
 }
 
@@ -274,13 +274,13 @@ function startMove(state: WorkstationModeState, effects: WorkstationModeEffect[]
  * an existing one (Edit): each point moves the form's point; nothing is saved before the form's Save. For an
  * existing workstation the controller fills in the banner label and the current position.
  */
-function startReposition(state: WorkstationModeState, effects: WorkstationModeEffect[], sessionId: string, workstationId: string | null): WorkstationModeState {
+function startReposition(state: WorkstationModeState, effects: WorkstationModeEffect[], sessionId: string, workstationId: string | null, positionPicked = false): WorkstationModeState {
   const isNew = workstationId === null;
   if (!state.permissions.read || !(isNew ? state.permissions.create : state.permissions.edit) || (!isNew && !state.dataAvailable)) {
     return state;
   }
   const entry: PlacementEntry = isNew ? 'add' : 'move';
-  effects.push({ type: 'startPicking', sessionId, entry, subject: { id: workstationId, label: isNew ? WORKSTATION_NEW_SUBJECT_KEY : '' }, requires: isNew ? 'create' : 'edit' });
+  effects.push({ type: 'startPicking', sessionId, entry, subject: { id: workstationId, label: isNew ? WORKSTATION_NEW_SUBJECT_KEY : '' }, requires: isNew ? 'create' : 'edit', positionPicked: !isNew && positionPicked });
   return { ...state, picking: { sessionId, entry, workstationId, repositionFormId: state.formId, unsavedPosition: null } };
 }
 
@@ -296,7 +296,7 @@ function onPickingEnded(state: WorkstationModeState, event: Extract<WorkstationM
     // Form open (new or existing workstation): the point goes into it and clicking goes on; Escape / an error stops it.
     if (confirmed && next.inMode && next.formOpen && next.formId === picking.repositionFormId) {
       effects.push({ type: 'repositionForm', formId: picking.repositionFormId, position: event.position as WorkstationPosition });
-      next = startReposition(next, effects, event.nextSessionId, picking.workstationId);
+      next = startReposition(next, effects, event.nextSessionId, picking.workstationId, true);
     }
   } else if (picking.workstationId !== null) {
     // Existing workstation from Settings "Open in Visualization" (no form): a click moves the point and clicking goes on; "Save" saves it.

@@ -27,7 +27,7 @@ export interface OpenWorkstationWindowOptions {
  */
 export function openWorkstationWindow(workstationId?: string, options: OpenWorkstationWindowOptions = {}) {
   const id = workstationId ?? '';
-  const windowOptions: WorkstationWindowOptions = { workstationId: id, context: options.context ?? 'settings', headerTitle: id === '' ? 'WORKSTATION_NEW' : 'WORKSTATION_TITLE' };
+  const windowOptions: WorkstationWindowOptions = { workstationId: id, context: options.context ?? 'settings', headerTitle: id === '' ? 'WORKSTATION_NEW' : 'WORKSTATION_EDIT_TITLE' };
   if (options.position !== undefined && options.position !== null) {
     windowOptions.position = { ...options.position };
   }
@@ -36,7 +36,7 @@ export function openWorkstationWindow(workstationId?: string, options: OpenWorks
     Id: WORKSTATION_ADAPTIVE_WINDOW,
     Options: windowOptions,
     Position: 'right',
-    Size: 'middle',
+    Size: 'small',
   };
   if (options.onClose !== undefined) {
     event.callbackOnClose = options.onClose;

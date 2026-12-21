@@ -2,7 +2,7 @@ import { readonly, ref } from 'vue';
 import { store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { failedResponse } from '@fsdev/overlay';
-import { MAP_CONTEXT_EVENTS, WORKSTATION_MARKER_LAYER_LABEL, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
+import { MAP_CONTEXT_EVENTS, WORKSTATION_HOST_EVENTS, WORKSTATION_MARKER_LAYER_LABEL, WORKSTATION_MESSAGE_ID, WORKSTATION_PERMISSIONS, WORKSTATION_STORE_KEY } from '../constants';
 import { closeWorkstationWindows, emitChangeMode, openWorkstationWindow, requestHallCatalog, requestMapContext, requestMapFocus, switchToVisualizationPage } from '../hostEvents';
 import { setMarkerMode, setPendingMarker } from '../markerProvider';
 import { beginPlacement, cancelPlacement, getActivePlacementSessionId, newPlacementId } from '../placement/placementClient';
@@ -105,6 +105,7 @@ function startPicking(effect: Extract<WorkstationModeEffect, { type: 'startPicki
     subject: resolveSubject(effect.subject),
     requiredPermission: effect.requires === 'create' ? WORKSTATION_PERMISSIONS.PERMISSIONS.CREATE : WORKSTATION_PERMISSIONS.PERMISSIONS.EDIT,
     canSave: effect.canSave,
+    positionPicked: effect.positionPicked,
     onEnded: (outcome) => dispatch({ type: 'pickingEnded', sessionId: outcome.sessionId, reason: outcome.reason, rejectReason: outcome.rejectReason, position: fromPickedPosition(outcome.position), nextSessionId: newPlacementId() }),
   });
   if (begun === null) {
@@ -159,6 +160,7 @@ async function saveWorkstationPosition(workstationId: string, position: Workstat
       if (response.Workstation !== undefined) {
         store.commit(`${WORKSTATION_STORE_KEY}/upsertWorkstation`, response.Workstation);
       }
+      getEventBus().emit(WORKSTATION_HOST_EVENTS.EVENT_SHOW_TOAST, { variant: 'success', title: 'WORKSTATION_POSITION_SAVED' });
       return;
     }
     failedResponse(WORKSTATION_MARKER_LAYER_LABEL, positionNotSavedKey(response.Reason));
