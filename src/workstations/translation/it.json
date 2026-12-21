@@ -84,7 +84,7 @@
   "WORKSTATION_EMPTY_CREATE_HINT": "Usare '+ Nuova postazione' per crearne la prima.",
   "WORKSTATION_NOT_AVAILABLE": "La postazione non è più disponibile.",
   "WORKSTATION_DELETE_TITLE": "Elimina postazione",
-  "WORKSTATION_CONFIRM_DELETE": "Eliminare definitivamente la postazione %code%?",
+  "WORKSTATION_CONFIRM_DELETE": "Vuoi davvero eliminare la postazione %code%?",
   "WORKSTATION_DELETE_FAILED": "Eliminazione non possibile",
   "WORKSTATION_REASON_Forbidden": "Permesso mancante.",
   "WORKSTATION_REASON_NotFound": "La postazione non è più disponibile.",

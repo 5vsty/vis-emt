@@ -84,7 +84,7 @@
   "WORKSTATION_EMPTY_CREATE_HINT": "Mit „+ Neuer Arbeitsplatz“ legen Sie den ersten an.",
   "WORKSTATION_NOT_AVAILABLE": "Der Arbeitsplatz ist nicht mehr verfügbar.",
   "WORKSTATION_DELETE_TITLE": "Arbeitsplatz löschen",
-  "WORKSTATION_CONFIRM_DELETE": "Arbeitsplatz %code% endgültig löschen?",
+  "WORKSTATION_CONFIRM_DELETE": "Möchten Sie den Arbeitsplatz %code% wirklich löschen?",
   "WORKSTATION_DELETE_FAILED": "Löschen nicht möglich",
   "WORKSTATION_REASON_Forbidden": "Dafür fehlt die Berechtigung.",
   "WORKSTATION_REASON_NotFound": "Der Arbeitsplatz ist nicht mehr verfügbar.",

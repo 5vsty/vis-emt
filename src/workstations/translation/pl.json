@@ -84,7 +84,7 @@
   "WORKSTATION_EMPTY_CREATE_HINT": "Użyj „+ Nowe stanowisko”, aby utworzyć pierwsze.",
   "WORKSTATION_NOT_AVAILABLE": "Stanowisko nie jest już dostępne.",
   "WORKSTATION_DELETE_TITLE": "Usuń stanowisko",
-  "WORKSTATION_CONFIRM_DELETE": "Trwale usunąć stanowisko %code%?",
+  "WORKSTATION_CONFIRM_DELETE": "Czy na pewno chcesz usunąć stanowisko %code%?",
   "WORKSTATION_DELETE_FAILED": "Usunięcie niemożliwe",
   "WORKSTATION_REASON_Forbidden": "Brak uprawnień.",
   "WORKSTATION_REASON_NotFound": "Stanowisko nie jest już dostępne.",

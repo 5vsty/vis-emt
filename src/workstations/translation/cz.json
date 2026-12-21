@@ -84,7 +84,7 @@
   "WORKSTATION_EMPTY_CREATE_HINT": "První vytvoříte tlačítkem „+ Nové pracoviště“.",
   "WORKSTATION_NOT_AVAILABLE": "Pracoviště již není dostupné.",
   "WORKSTATION_DELETE_TITLE": "Smazat pracoviště",
-  "WORKSTATION_CONFIRM_DELETE": "Trvale smazat pracoviště %code%?",
+  "WORKSTATION_CONFIRM_DELETE": "Opravdu chcete smazat pracoviště %code%?",
   "WORKSTATION_DELETE_FAILED": "Smazání není možné",
   "WORKSTATION_REASON_Forbidden": "K tomu nemáte oprávnění.",
   "WORKSTATION_REASON_NotFound": "Pracoviště již není dostupné.",

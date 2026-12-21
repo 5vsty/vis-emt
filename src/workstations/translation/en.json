@@ -84,7 +84,7 @@
   "WORKSTATION_EMPTY_CREATE_HINT": "Use '+ New workstation' to create the first one.",
   "WORKSTATION_NOT_AVAILABLE": "The workstation is no longer available.",
   "WORKSTATION_DELETE_TITLE": "Delete workstation",
-  "WORKSTATION_CONFIRM_DELETE": "Delete workstation %code% permanently?",
+  "WORKSTATION_CONFIRM_DELETE": "Are you sure you want to delete workstation %code%?",
   "WORKSTATION_DELETE_FAILED": "Deletion not possible",
   "WORKSTATION_REASON_Forbidden": "You do not have permission for this.",
   "WORKSTATION_REASON_NotFound": "The workstation is no longer available.",

@@ -84,7 +84,7 @@
   "WORKSTATION_EMPTY_CREATE_HINT": "Utilisez « + Nouveau poste » pour créer le premier.",
   "WORKSTATION_NOT_AVAILABLE": "Le poste de travail n'est plus disponible.",
   "WORKSTATION_DELETE_TITLE": "Supprimer le poste",
-  "WORKSTATION_CONFIRM_DELETE": "Supprimer définitivement le poste %code% ?",
+  "WORKSTATION_CONFIRM_DELETE": "Voulez-vous vraiment supprimer le poste %code% ?",
   "WORKSTATION_DELETE_FAILED": "Suppression impossible",
   "WORKSTATION_REASON_Forbidden": "Vous n'avez pas l'autorisation.",
   "WORKSTATION_REASON_NotFound": "Le poste de travail n'est plus disponible.",
