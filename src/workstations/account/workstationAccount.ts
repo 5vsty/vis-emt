@@ -32,18 +32,36 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * The id of the user a UserManager answer is about, in either shape it can reach this handler:
+ * - as sent: `{ ID: <UserManager>, funcUpdateUser: <user id> }`;
+ * - as rewritten by VIS/user-manager: its message handler edits the shared message object in place (`msg.ID = msg.funcUpdateUser`,
+ *   `delete msg.funcUpdateUser`), and the host hands the same object to every plugin, so a plugin called after it sees `{ ID: <user id> }`.
+ *   Only an id we are waiting for counts then (a fresh uuid, it cannot be a module ID).
+ */
+function answeredUserId(msg: Record<string, unknown>): string | undefined {
+  if (msg.ID === WORKSTATION_ACCOUNT.USER_MANAGER_MESSAGE_ID && typeof msg.funcUpdateUser === 'string') {
+    return msg.funcUpdateUser;
+  }
+  if (typeof msg.ID === 'string' && msg.funcUpdateUser === undefined && waiting.has(msg.ID)) {
+    return msg.ID;
+  }
+  return undefined;
+}
+
+/**
  * Called for every incoming message. UserManager answers a funcAddUser that worked with the user (`funcUpdateUser: <id>`) on the
  * websocket that sent it; a refused one (e.g. the login is taken) gets no answer at all. Returns true when a request was waiting.
  */
 export function resolveUserManagerAnswer(msg: unknown): boolean {
-  if (!isRecord(msg) || msg.ID !== WORKSTATION_ACCOUNT.USER_MANAGER_MESSAGE_ID || typeof msg.funcUpdateUser !== 'string') {
+  if (!isRecord(msg) || waiting.size === 0) {
     return false;
   }
-  const resolve = waiting.get(msg.funcUpdateUser);
-  if (resolve === undefined) {
+  const userId = answeredUserId(msg);
+  const resolve = userId === undefined ? undefined : waiting.get(userId);
+  if (userId === undefined || resolve === undefined) {
     return false;
   }
-  waiting.delete(msg.funcUpdateUser);
+  waiting.delete(userId);
   resolve(true);
   return true;
 }
