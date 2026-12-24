@@ -35,10 +35,12 @@ export interface IFuncCancelError {
   Text: string;
 }
 
-/** "Acknowledge all" of the operator page (FEATURE-2026-008, 1.3): closes the active errors of the user without a ticket. */
+/** "Acknowledge all" of the operator page (FEATURE-2026-008, 1.3): closes the active errors of the user at the current workstation without a ticket. */
 export interface IFuncAcknowledgeAllErrors {
   ID: typeof ID;
   funcAcknowledgeAllErrors: string;
+  /** The workstation the user confirmed ('' = none). When it is not the current one any more the backend closes nothing and answers with Conflict. */
+  WorkstationId: string;
 }
 
 /** Closes an active error as resolved (manager); the reason is optional. */

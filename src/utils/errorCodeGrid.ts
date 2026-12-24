@@ -54,6 +54,14 @@ function isOtherPlace(error: ErrorSummary, workstationId: string | null): boolea
   return errorWorkstationId !== '' && errorWorkstationId !== workstationId;
 }
 
+/**
+ * True when the error was reported at the workstation the user is at (null = the user is at none, then: reported without a workstation). Stricter than the
+ * tiles (isOtherPlace): the same rule as "Acknowledge all" of the backend, which only closes what was provably reported here (FEATURE-2026-009, FR-04).
+ */
+export function isReportedAt(error: Pick<ErrorSummary, 'WorkstationId'>, workstationId: string | null): boolean {
+  return (error.WorkstationId ?? '') === (workstationId ?? '');
+}
+
 /** The newest own error with a button state per error code (the one a tile shows); errors without a button state are finished and not on the grid. */
 export function latestErrorByCode(errors: readonly ErrorSummary[], workstationId: string | null = null): Map<string, ErrorSummary> {
   const newest = new Map<string, ErrorSummary>();

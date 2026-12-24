@@ -19,11 +19,22 @@
           {{ workstationText }}
         </FlexLabel>
       </div>
-      <!-- Shown once the errors are read; the count is the number of tiles that show a state (the errors of this workstation that are still open). -->
-      <div v-if="loadState === 'ready'" class="emt-report__actions">
-        <span class="emt-report__count" aria-live="polite">{{ reportedCountText }}</span>
+      <div class="emt-report__actions">
+        <!-- Shown once the errors are read; the count is the number of tiles that show a state (the errors of this workstation that are still open). -->
+        <span v-if="loadState === 'ready'" class="emt-report__count" aria-live="polite">{{ reportedCountText }}</span>
+        <!-- The user guide as PDF (FEATURE-2026-009, FR-03): only when the file is there; also when the errors could not be loaded. Here only when the header of the shell has no help button. -->
+        <FlexButton v-if="userGuideUrl !== null && !shellShowsHelp" type="Secondary" size="M" :icon="false" :text="translate('EMT_USER_GUIDE')" :handle-click="openUserGuide" />
         <!-- Size M (32px) without icon, as in the design (FlexButton draws a default icon unless icon is false); Primary = --primary-brand (designer trial 2026-12-17). -->
-        <FlexButton class="emt-report__ack-all" type="Primary" size="M" :icon="false" :text="translate('EMT_ACK_ALL')" :state="closableCount === 0 || ackBusy || busyCodeId !== null ? 'Disabled' : 'Default'" :handle-click="openAcknowledgeAll" />
+        <FlexButton
+          v-if="loadState === 'ready'"
+          class="emt-report__ack-all"
+          type="Primary"
+          size="M"
+          :icon="false"
+          :text="translate('EMT_ACK_ALL')"
+          :state="closableCount === 0 || ackBusy || busyCodeId !== null ? 'Disabled' : 'Default'"
+          :handle-click="openAcknowledgeAll"
+        />
       </div>
     </FlexStack>
 
@@ -127,7 +138,8 @@ import { mapGetters } from '@/stores/storeLib';
 import { sendRequest } from '@/utils/requests';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import { useFitToViewport } from '@/composables/useFitToViewport';
-import { fillPlaceholders, gridCodes, latestErrorByCode, tileState, type TileState } from '@/utils/errorCodeGrid';
+import { useUserGuide } from '@/composables/useUserGuide';
+import { fillPlaceholders, gridCodes, isReportedAt, latestErrorByCode, tileState, type TileState } from '@/utils/errorCodeGrid';
 import type { IFuncResponseAcknowledgeAllErrors, IFuncResponseChangeError, IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
 import type { ErrorCodeOption, ErrorSummary, ReportWorkstation } from '@/types';
 import { FlexAppIcon, FlexDetailPropertyRow, FlexStack } from '@fsdev/base';
@@ -146,6 +158,8 @@ const NOTICE_MS = 8000;
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 
 const translate = useTranslate();
+
+const { userGuideUrl, openUserGuide } = useUserGuide();
 
 /** Counts the pushes of the backend about changed errors; the tiles are read again at once when it changes. */
 const { getErrorsVersion } = mapGetters<{ getErrorsVersion: ComputedRef<number> }>(STORE_KEY);
@@ -185,6 +199,16 @@ function syncShellTitle() {
   const title = shellShowsTitle.value && pageActive.value && loadState.value === 'ready' ? workstationText.value : '';
   store.commit('layout/setSimpleLayoutTitle', { id: APP_NAME, title, icon: title === '' ? '' : 'icon-map' });
 }
+
+/** The user guide is the help button in the header of the shell (design 2026-12-24); an older shell without that button, or a small screen: the button of the page stays. */
+const shellShowsHelp = computed(() => shellShowsTitle.value && 'layout/simpleLayoutHelp' in store.getters);
+
+function syncShellHelp() {
+  if (shellShowsHelp.value) {
+    store.commit('layout/setSimpleLayoutHelp', { id: APP_NAME, url: pageActive.value ? (userGuideUrl.value ?? '') : '', label: translate('EMT_USER_GUIDE') });
+  }
+}
+
 const myErrors = ref<ErrorSummary[]>([]);
 /** The code of the tile that waits for the confirmation of the report. */
 const pendingCode = ref<ErrorCodeOption | null>(null);
@@ -210,6 +234,8 @@ let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
 /** "Acknowledge all": the dialog is open / the request is on its way. */
 const ackOpen = ref(false);
+/** The workstation the dialog was opened for: what the user confirms, also when a refresh changes the workstation of the page meanwhile. */
+let ackWorkstationId = '';
 const ackBusy = ref(false);
 
 /** The workstation filter of 006: an error of another workstation does not colour a tile here. */
@@ -220,14 +246,16 @@ const errorByCode = computed(() => latestErrorByCode(myErrors.value, filterWorks
  * The errors that are really on a tile: of this workstation (errorByCode) AND with a code that is in the grid. An error of a code that is not in the grid (junk data,
  * a code taken away from the workstation) shows nowhere, so it is not counted: the header, the button state and the "Acknowledge all" dialog count only these.
  */
-const tileErrors = computed(() => {
-  const gridCodeIds = new Set(codes.value.map((code) => code.ErrorCodeId));
-  return [...errorByCode.value.values()].filter((error) => gridCodeIds.has(error.ErrorCodeId) && tileState(error) !== 'Normal');
-});
+const gridCodeIds = computed(() => new Set(codes.value.map((code) => code.ErrorCodeId)));
+const tileErrors = computed(() => [...errorByCode.value.values()].filter((error) => gridCodeIds.value.has(error.ErrorCodeId) && tileState(error) !== 'Normal'));
 const reportedCount = computed(() => tileErrors.value.length);
-/** What "Acknowledge all" would do on the errors that are on a tile: a plain report is closed, an error with a ticket (TICKET_CREATED, IN_PROGRESS) stays. */
-const closableCount = computed(() => tileErrors.value.filter((error) => error.ButtonState === 'REPORTED').length);
-const keptCount = computed(() => tileErrors.value.filter((error) => error.ButtonState === 'TICKET_CREATED' || error.ButtonState === 'IN_PROGRESS').length);
+/**
+ * What "Acknowledge all" would do: only the errors reported at this workstation (the rule of the backend; an error without a workstation colours a tile but is not
+ * closed), a plain report is closed, an error with a ticket (TICKET_CREATED, IN_PROGRESS) stays.
+ */
+const ackErrors = computed(() => myErrors.value.filter((error) => gridCodeIds.value.has(error.ErrorCodeId) && isReportedAt(error, filterWorkstationId.value)));
+const closableCount = computed(() => ackErrors.value.filter((error) => error.ButtonState === 'REPORTED').length);
+const keptCount = computed(() => ackErrors.value.filter((error) => error.ButtonState === 'TICKET_CREATED' || error.ButtonState === 'IN_PROGRESS').length);
 const reportedCountText = computed(() => (reportedCount.value === 1 ? translate('EMT_REPORTED_COUNT_ONE') : fillPlaceholders(translate('EMT_REPORTED_COUNT'), { count: String(reportedCount.value) })));
 const hasRegularCodes = computed(() => codes.value.some((code) => !code.IsOther));
 const stateLabels = computed<Record<Exclude<TileState, 'Normal'>, string>>(() => ({
@@ -350,7 +378,7 @@ async function confirmReport() {
     pendingRequestIds.delete(code.ErrorCodeId);
     await loadFormData();
   }
-  showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_ACK_ALL_FAILED') : translate('EMT_REASON_' + response.Reason));
+  showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
 }
 
 /** The cancel dialog was confirmed: the reporter takes the report back (no reason). An error that got a ticket meanwhile only informs. */
@@ -390,16 +418,17 @@ async function confirmCancel() {
   } else if (response.Reason === 'InvalidTransition' || response.Reason === 'FinalState') {
     await loadMyErrors();
   }
-  showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
+  showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_CANCEL_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
 }
 
 function openAcknowledgeAll() {
   if (closableCount.value > 0 && !ackBusy.value && busyCodeId.value === null) {
+    ackWorkstationId = filterWorkstationId.value ?? '';
     ackOpen.value = true;
   }
 }
 
-/** The dialog was confirmed: the backend closes the reported errors of the user without a ticket and counts what it closed and what it kept. */
+/** The dialog was confirmed: the backend closes the errors the user reported at this workstation and that have no ticket, and counts what it closed and what it kept. */
 async function confirmAcknowledgeAll() {
   ackOpen.value = false;
   if (ackBusy.value) {
@@ -407,12 +436,19 @@ async function confirmAcknowledgeAll() {
   }
 
   ackBusy.value = true;
-  const response = await sendRequest<IFuncResponseAcknowledgeAllErrors>({ ID: MESSAGE_ID.EMT, funcAcknowledgeAllErrors: '' });
+  const response = await sendRequest<IFuncResponseAcknowledgeAllErrors>({ ID: MESSAGE_ID.EMT, funcAcknowledgeAllErrors: '', WorkstationId: ackWorkstationId });
   ackBusy.value = false;
-  await loadMyErrors();
 
+  // The user was moved to another workstation while the dialog was open: nothing was closed, the page shows the new workstation.
+  if (response.Reason === 'Conflict') {
+    await Promise.all([loadFormData(), loadMyErrors()]);
+    showNotice('error', translate('EMT_ACK_ALL_WORKSTATION_CHANGED'));
+    return;
+  }
+
+  await loadMyErrors();
   if (response.Successful !== true) {
-    showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_REPORT_FAILED') : translate('EMT_REASON_' + response.Reason));
+    showNotice('error', response.Reason === undefined || response.Reason === 'Unavailable' ? translate('EMT_ACK_ALL_FAILED') : translate('EMT_REASON_' + response.Reason));
     return;
   }
 
@@ -422,6 +458,7 @@ async function confirmAcknowledgeAll() {
 }
 
 watch([shellShowsTitle, pageActive, loadState, workstationText], syncShellTitle, { immediate: true });
+watch([shellShowsHelp, pageActive, userGuideUrl, () => translate('EMT_USER_GUIDE')], syncShellHelp, { immediate: true });
 
 watch(getErrorsVersion, () => {
   if (loadState.value === 'ready') {
@@ -449,12 +486,16 @@ onDeactivated(() => {
   pendingCode.value = null;
   cancelTarget.value = null;
   infoTarget.value = null;
+  ackOpen.value = false;
   toasts.value = [];
 });
 
 onBeforeUnmount(() => {
   if (shellHasTitleApi()) {
     store.commit('layout/setSimpleLayoutTitle', { id: APP_NAME, title: '' });
+  }
+  if ('layout/simpleLayoutHelp' in store.getters) {
+    store.commit('layout/setSimpleLayoutHelp', { id: APP_NAME, url: '' });
   }
   clearInterval(refreshTimer);
   document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -517,6 +558,19 @@ function onVisibilityChange() {
   align-items: center;
   gap: 12px;
   margin-left: auto;
+}
+
+/* The mobile layout of the shell: heading, count and both buttons do not fit in one line, the actions go under the heading; the grid takes what is left. */
+@media (max-width: 740px) {
+  .emt-report__header {
+    flex-wrap: wrap;
+  }
+
+  .emt-report__actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 /* Quiet supporting text (#5c5c5c on #fff = 6.7:1). */

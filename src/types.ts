@@ -17,6 +17,8 @@ export interface ModuleConfig {
     TileFields?: string[];
     /** Statuses whose colour (StatusColors) fills the tile; in other statuses the tile stays white. */
     ColoredTiles?: string[];
+    /** Own PDFs of the site behind the button "User guide": a path per language and `default` (utils/userGuide.ts); empty = the guides of the module. */
+    UserGuide?: Record<string, unknown>;
   };
 }
 
