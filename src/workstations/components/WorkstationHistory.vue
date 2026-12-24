@@ -1,23 +1,29 @@
 <template>
   <!-- Same structure, classes and look as LogHistory.vue of DeviceManager (VIS/device-manager); AMF has no history component. -->
   <div class="history-list">
-    <div v-if="histories.length === 0" class="history-empty">-</div>
-    <div v-for="(item, index) in histories" :key="index" class="history-item">
+    <div v-for="(item, index) in sortedHistories" :key="index" class="history-item">
       <div class="history-header">
         <span class="history-date">{{ formatDateTime(item.PerformedDate) }}</span>
-        <span class="history-badge">{{ item.UserName || $translate('WORKSTATION_UNKNOWN_USER') }}</span>
+        <span v-if="item.UserName" class="history-badge">{{ item.UserName }}</span>
       </div>
 
-      <!-- Type 1: event -->
+      <!-- Type 1: event; one that carries facts lists them like field changes. -->
       <div v-if="item.Type === 1 && item.EventName" class="history-event">
         <div class="history-event-name">{{ $translate(item.EventName) }}</div>
+        <div v-if="item.Changes?.length" class="history-changes">
+          <div v-for="(change, ci) in item.Changes" :key="ci" class="history-change-row">
+            <span class="change-field">{{ $translate(fieldLabel(change.FieldName)) }}</span>
+            <span class="change-new">{{ displayValue(change.FieldName, change.NewValue) }}</span>
+            <span v-if="change.OldValue !== null && showOldValue(change)" class="change-old">{{ displayValue(change.FieldName, change.OldValue) }}</span>
+          </div>
+        </div>
       </div>
 
-      <!-- Type 0: field changes, new value first, the old one struck through -->
+      <!-- Type 0: field changes; the field name on the left, then the new value and the old one struck through. -->
       <div v-else-if="item.Type === 0 && item.Changes?.length" class="history-changes">
         <div v-for="(change, ci) in item.Changes" :key="ci" class="history-change-row">
           <span class="change-field">{{ $translate(fieldLabel(change.FieldName)) }}</span>
-          <div class="change-values">
+          <div class="change-value">
             <span class="change-new">{{ displayValue(change.FieldName, change.NewValue) }}</span>
             <span v-if="showOldValue(change)" class="change-old">{{ displayValue(change.FieldName, change.OldValue) }}</span>
           </div>
@@ -28,15 +34,22 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import type { WorkstationHistoryChange, WorkstationHistoryItem } from '../types';
 
-/** History of a workstation, newest first as the backend sends it (07: `WorkstationDetail.History`). */
-defineProps<{
+/**
+ * History of a workstation (07: `WorkstationDetail.History`), newest first. Without entries the caller leaves the slot of its FlexBox
+ * empty, so that the box disables its chevron (as DeviceManager).
+ */
+const props = defineProps<{
   histories: WorkstationHistoryItem[];
 }>();
 
 const translate = useTranslate();
+
+/** Newest first, whatever order the entries come in (as DeviceManager); an entry without date goes last. */
+const sortedHistories = computed(() => [...(props.histories ?? [])].sort((a, b) => (b.PerformedDate || 0) - (a.PerformedDate || 0)));
 
 /** FieldName of a change (WorkstationConstants.History) -> label of the field in the window. */
 const FIELD_LABELS: Record<string, string> = {
@@ -58,7 +71,7 @@ function fieldLabel(fieldName: string): string {
   return FIELD_LABELS[fieldName] ?? fieldName;
 }
 
-/** TemplateSource only names the template (its old value is always empty): no struck-through dash under it. */
+/** TemplateSource only names the template (its old value is always empty): no struck-through dash next to it. */
 function showOldValue(change: WorkstationHistoryChange): boolean {
   return !(change.FieldName === 'TemplateSource' && (change.OldValue === null || change.OldValue === ''));
 }
@@ -81,13 +94,10 @@ function displayValue(fieldName: string, value: string | null): string {
 </script>
 
 <style scoped>
+/* The rules of LogHistory.vue of DeviceManager, so both histories look alike. */
 .history-list {
   display: flex;
   flex-direction: column;
-}
-
-.history-empty {
-  color: var(--text-placeholder);
 }
 
 .history-item {
@@ -106,22 +116,17 @@ function displayValue(fieldName: string, value: string | null): string {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
 }
 
-/* Date and old value share colour and weight. */
 .history-date {
   font-size: 13.3px;
-  font-weight: 400;
   color: var(--text-placeholder);
 }
 
 .history-badge {
   height: 24px;
-  display: inline-flex;
-  align-items: center;
   background: var(--background-inverted);
-  padding: 0 8px;
+  padding: 2px 8px;
   border-radius: 4px;
   font-size: 13.3px;
   color: var(--text-placeholder);
@@ -145,46 +150,59 @@ function displayValue(fieldName: string, value: string | null): string {
 .history-changes {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-/* Field name on top, the changed values below it (new value first, the old one struck through). */
-.history-change-row {
-  display: flex;
-  flex-direction: column;
   gap: 4px;
 }
 
-/* Field name black and bold, the new value grey, the old one a lighter grey (struck through). */
-.change-field {
-  color: var(--text-body);
-  font-weight: 700;
-  font-size: 13.3px;
+/* Rows grow with their content: a long value wraps instead of overlapping the next row. */
+.history-change-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  align-self: stretch;
+  min-height: 10px;
+  font-size: 15.2px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
   letter-spacing: 0.2px;
 }
 
-.change-values {
+.change-new,
+.change-old {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.change-field {
+  color: var(--text-body);
+  min-width: 150px;
+}
+
+.change-field::after {
+  content: ':';
+}
+
+.change-value {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
+  align-items: center;
+  gap: 8px;
+  flex: 1 0 0;
 }
 
 .change-new {
   font-weight: 500;
+  flex: 2;
   font-size: 15.2px;
-  /* The host has no grey between --text-body and --text-placeholder: half of each (#717172 in the light theme). */
-  color: color-mix(in srgb, var(--text-body) 50%, var(--text-placeholder));
+  color: var(--text-body);
   letter-spacing: 0.2px;
-  word-break: break-word;
 }
 
 .change-old {
   color: var(--text-placeholder);
-  font-weight: 400;
   text-decoration: line-through;
+  flex: 2;
   font-size: 15.2px;
   letter-spacing: 0.2px;
-  word-break: break-word;
 }
 </style>

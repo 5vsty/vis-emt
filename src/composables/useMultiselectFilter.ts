@@ -37,6 +37,12 @@ export function useMultiselectFilter(options: Readonly<Ref<MultiselectOption[]>>
   return { query, setQuery, visibleOptions, visibleSelected, merge };
 }
 
+/** The options with the given chosen values on top; both groups keep their order. */
+export function chosenFirst<T extends MultiselectOption>(options: T[], chosenIds: string[]): T[] {
+  const chosen = new Set(chosenIds);
+  return [...options.filter((option) => chosen.has(option.value)), ...options.filter((option) => !chosen.has(option.value))];
+}
+
 function toIds(value: unknown): string[] {
   return Array.isArray(value) ? value.map((id) => String(id)) : [];
 }

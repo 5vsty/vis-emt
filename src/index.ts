@@ -171,7 +171,19 @@ function hideReportMenuForManagers() {
   );
 }
 
+/**
+ * The WebApplication calls initialize again for every LoadModule, i.e. after every reconnect of the websocket (also when a tab becomes
+ * visible again). Running it twice would register the store modules anew (Vuex replaces their state with an empty one, so the
+ * workstation table showed "no workstations" until F5), add the message handler, watchers and menu entries a second time. So it runs
+ * once; the stores keep their data and the views ask for fresh data themselves on CONNECTED (workstation snapshot, server tables).
+ */
+let initialized = false;
+
 export const initialize: Initialize = (api) => {
+  if (initialized) {
+    return {};
+  }
+
   if (!initializePlugin(api)) {
     return {};
   }
@@ -181,6 +193,7 @@ export const initialize: Initialize = (api) => {
     return {};
   }
 
+  initialized = true;
   store.registerModule(STORE_KEY, objectStore);
 
   // Lets showOverlay/failedResponse of @fsdev/overlay open their dialog in the host.

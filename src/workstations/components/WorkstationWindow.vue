@@ -39,7 +39,10 @@
           </FlexCallout>
         </div>
 
-        <!-- General: code, name, location, description, error codes, account and, last, active (everything but the history). Labels on the left, fields on the right, size s as in the error code window. -->
+        <!--
+          General: code, type, name, location, description, account and, last, active. Template and error codes are in the section
+          "EMT configuration" below. Labels on the left, fields on the right, size s as in the error code window.
+        -->
         <FlexBox :label="$translate('WORKSTATION_SECTION_GENERAL')">
           <!-- Edit / create: the form fields. -->
           <div v-if="editable" class="ws-fields">
@@ -142,140 +145,16 @@
               </template>
             </EmtField>
 
-            <!-- Template, error codes and account: only an EMT workstation has them (FEATURE-2026-007, ADR-05). -->
-            <template v-if="isEmt">
-              <!--
-                Template of error codes (ADR-07): "No template" (own codes) or one template, "Name (number of codes)". A select of @fsdev/input
-                whose flyout holds a filter field and a FlexList (one choice). The list is loaded again whenever the field gets the focus (FR-17).
-                Linking or unlinking ("No template": the codes shown stay as own codes, BR-10) only changes the form; it is saved with Save (BR-14).
-                With Edit-Workstations every template row has two icon buttons (user, 2026-12-17): update (name and error codes, in the dialog
-                below) and delete. Clicks in the slot `actions` of FlexList never choose the row. Without a list the field is off; the form still saves (EX-08).
-                The icon button next to the filter adds a template (name and error codes, same dialog).
-              -->
-              <EmtField :id="ids.template" inline size="s" :label="$translate('WORKSTATION_TEMPLATE')" :error="templateError" :hint="templateHint">
-                <template #default="{ describedBy }">
-                  <FlexInput
-                    :id="ids.template"
-                    type="select"
-                    size="s"
-                    :model-value="form.TemplateId ?? ''"
-                    :display-value="templateDisplay"
-                    :label="$translate('WORKSTATION_TEMPLATE')"
-                    :title="templatesUnavailable ? $translate('WORKSTATION_TEMPLATES_NOT_LOADED') : undefined"
-                    :disabled="templateFieldDisabled"
-                    :invalid="templateError !== ''"
-                    :aria-describedby="describedBy"
-                    @focus="refreshTemplates"
-                    @update:model-value="selectTemplate($event)"
-                  >
-                    <template #flyout="{ setValue, close }">
-                      <div class="ws-flyout-search">
-                        <FlexInput class="ws-field-grow" type="search" size="m" :label="$translate('WORKSTATION_TEMPLATE')" :model-value="templateFilter.query.value" @update:model-value="templateFilter.setQuery($event)" />
-                        <FlexButton
-                          type="Transparent"
-                          size="S"
-                          icon-type="icon-plus"
-                          :label="false"
-                          :text="$translate('WORKSTATION_TEMPLATE_ADD')"
-                          :aria-label="$translate('WORKSTATION_TEMPLATE_ADD')"
-                          :title="$translate('WORKSTATION_TEMPLATE_ADD')"
-                          :state="busy ? 'Disabled' : 'Default'"
-                          :handle-click="() => runTemplateAction(close, openAddTemplate)"
-                        />
-                      </div>
-                      <FlexList :options="templateListOptions" :model-value="form.TemplateId ?? ''" :item-props="templateRowProps(setValue, close)" @select="pickTemplate($event.value, setValue, close)">
-                        <template #actions="{ option }">
-                          <div v-if="canEdit && option.value !== ''" class="ws-row-actions">
-                            <FlexButton
-                              type="Transparent"
-                              size="S"
-                              icon-type="icon-pencil"
-                              :label="false"
-                              :text="$translate('WORKSTATION_TEMPLATE_UPDATE')"
-                              :aria-label="templateActionLabel('WORKSTATION_TEMPLATE_UPDATE', option.value)"
-                              :title="$translate('WORKSTATION_TEMPLATE_UPDATE')"
-                              :state="busy ? 'Disabled' : 'Default'"
-                              :handle-click="() => runTemplateAction(close, () => openUpdateTemplate(String(option.value)))"
-                            />
-                            <FlexButton
-                              type="Transparent"
-                              size="S"
-                              icon-type="icon-trash"
-                              :label="false"
-                              :text="$translate('WORKSTATION_TEMPLATE_DELETE')"
-                              :aria-label="templateActionLabel('WORKSTATION_TEMPLATE_DELETE', option.value)"
-                              :title="$translate('WORKSTATION_TEMPLATE_DELETE')"
-                              :state="busy ? 'Disabled' : 'Default'"
-                              :handle-click="() => runTemplateAction(close, () => askDeleteTemplate(String(option.value)))"
-                            />
-                          </div>
-                        </template>
-                      </FlexList>
-                    </template>
-                  </FlexInput>
-                </template>
-              </EmtField>
-
-              <!--
-                Error codes of the EMT catalog used at this workstation: a select of @fsdev/input whose flyout holds a filter field and a
-                FlexMultiselectList ("Select all" on top). The closed field shows the chosen codes as text. With a filter active, only the
-                visible rows change; chosen codes that are filtered out stay chosen. At most WORKSTATION_LIMITS.ERROR_CODES_MAX codes: then the
-                other rows are locked; "Select all" is only there when the whole list fits into the limit.
-                FEATURE-2026-007: linked to a template, the field shows the codes of the template read-only (they are changed with "Update
-                template" in the Template list). Own codes: "Save as template" on the right of the field.
-              -->
-              <EmtField :id="ids.errorCodes" inline size="s" :label="$translate('WORKSTATION_ERROR_CODES')" :error="errorCodesError" :hint="errorCodesHint">
-                <template #default="{ describedBy }">
-                  <div class="ws-field-with-action">
-                    <FlexInput
-                      :id="ids.errorCodes"
-                      class="ws-field-grow"
-                      type="select"
-                      size="s"
-                      :model-value="form.ErrorCodeIds"
-                      :display-value="errorCodesDisplay"
-                      :label="$translate('WORKSTATION_ERROR_CODES')"
-                      :placeholder="$translate('WORKSTATION_ERROR_CODES_PLACEHOLDER')"
-                      :disabled="optionsDisabled"
-                      :readonly="errorCodesReadonly"
-                      :invalid="errorCodesError !== ''"
-                      :aria-describedby="describedBy"
-                      @update:model-value="setErrorCodes($event)"
-                    >
-                      <template #flyout="{ value, setValue }">
-                        <FlexInput type="search" size="m" :label="$translate('WORKSTATION_ERROR_CODES')" :model-value="errorCodeFilter.query.value" @update:model-value="errorCodeFilter.setQuery($event)" />
-                        <FlexMultiselectList
-                          :options="errorCodeFilter.visibleOptions.value"
-                          :model-value="errorCodeFilter.visibleSelected(value)"
-                          :select-all="errorCodeOptions.length <= WORKSTATION_LIMITS.ERROR_CODES_MAX"
-                          :item-props="errorCodeRowProps"
-                          @update:model-value="setValue(errorCodeFilter.merge(value, $event))"
-                        />
-                      </template>
-                    </FlexInput>
-                    <FlexButton
-                      v-if="form.TemplateId === null && !templatesUnavailable"
-                      type="Secondary"
-                      size="M"
-                      :icon="false"
-                      :text="$translate('WORKSTATION_TEMPLATE_SAVE_AS')"
-                      :state="busy || form.ErrorCodeIds.length === 0 ? 'Disabled' : 'Default'"
-                      :handle-click="openSaveAsTemplate"
-                    />
-                  </div>
-                </template>
-              </EmtField>
-
-              <!--
-                Account (FEATURE-2026-006): no user is picked any more. A new workstation only says so in the notices on top; a saved
-                one shows its account read-only (password and removal in UserManager). Without account: the notice above offers to create it.
-              -->
-              <EmtField v-if="!isNew" :id="ids.user" inline size="s" :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
-                <template #default="{ describedBy }">
-                  <FlexInput :id="ids.user" size="s" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
-                </template>
-              </EmtField>
-            </template>
+            <!--
+              Account (FEATURE-2026-006): only an EMT workstation has one (FEATURE-2026-007, ADR-05). No user is picked any more. A new
+              workstation only says so in the notices on top; a saved one shows its account read-only (password and removal in UserManager).
+              Without account: the notice above offers to create it.
+            -->
+            <EmtField v-if="isEmt && !isNew" :id="ids.user" inline size="s" :label="$translate('WORKSTATION_ACCOUNT')" :error="fieldError('CurrentUserId')">
+              <template #default="{ describedBy }">
+                <FlexInput :id="ids.user" size="s" :model-value="accountText" :disabled="true" :invalid="fieldError('CurrentUserId') !== ''" :aria-describedby="describedBy" />
+              </template>
+            </EmtField>
 
             <!--
               Active, last field of the section, as in the error code window: the label in the label column on the left, the box in the field column
@@ -300,23 +179,182 @@
                 ><span class="ws-pre">{{ form.Description }}</span></template
               >
             </FlexDetailPropertyRow>
-            <!-- Only an EMT workstation has a template, error codes and an account (FEATURE-2026-007); a removed or locked code is marked (BR-17). -->
-            <template v-if="isEmt">
-              <FlexDetailPropertyRow :label="$translate('WORKSTATION_TEMPLATE')" :value="templateText" />
-              <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')" :value="errorCodesText" />
-              <FlexDetailPropertyRow :label="$translate('WORKSTATION_ACCOUNT')" :value="accountText" />
-            </template>
+            <FlexDetailPropertyRow v-if="isEmt" :label="$translate('WORKSTATION_ACCOUNT')" :value="accountText" />
             <FlexDetailPropertyRow :label="$translate('WORKSTATION_COL_ACTIVE')">
               <template #value><FlexTag :tone="form.Active ? 'success' : 'neutral'" :text="$translate(form.Active ? 'WORKSTATION_ACTIVE' : 'WORKSTATION_INACTIVE')" /></template>
             </FlexDetailPropertyRow>
           </div>
         </FlexBox>
 
+        <!-- EMT configuration: template and error codes, only an EMT workstation has them (FEATURE-2026-007, ADR-05). -->
+        <FlexBox v-if="isEmt" :label="$translate('WORKSTATION_SECTION_EMT_CONFIG')">
+          <div v-if="editable" class="ws-fields">
+            <!--
+                Template of error codes (ADR-07): "No template" (own codes) or one template, "Name (number of codes)". A select of @fsdev/input
+                whose flyout holds a filter field and a FlexList (one choice). The list is loaded again whenever the field gets the focus (FR-17).
+                Linking or unlinking ("No template": the codes shown stay as own codes, BR-10) only changes the form; it is saved with Save (BR-14).
+                With Edit-Workstations every template row has two icon buttons (user, 2026-12-17): update (name and error codes, in the dialog
+                below) and delete. Clicks in the slot `actions` of FlexList never choose the row. Without a list the field is off; the form still saves (EX-08).
+                The icon button next to the filter adds a template (name and error codes, same dialog).
+              -->
+            <EmtField :id="ids.template" inline size="s" :label="$translate('WORKSTATION_TEMPLATE')" :error="templateError" :hint="templateHint">
+              <template #default="{ describedBy }">
+                <FlexInput
+                  :id="ids.template"
+                  type="select"
+                  size="s"
+                  :model-value="form.TemplateId ?? ''"
+                  :display-value="templateDisplay"
+                  :label="$translate('WORKSTATION_TEMPLATE')"
+                  :title="templatesUnavailable ? $translate('WORKSTATION_TEMPLATES_NOT_LOADED') : undefined"
+                  :disabled="templateFieldDisabled"
+                  :invalid="templateError !== ''"
+                  :aria-describedby="describedBy"
+                  @focus="refreshTemplates"
+                  @update:model-value="selectTemplate($event)"
+                >
+                  <template #flyout="{ setValue, close }">
+                    <div class="ws-flyout-search">
+                      <FlexInput class="ws-field-grow" type="search" size="m" :label="$translate('WORKSTATION_TEMPLATE')" :model-value="templateFilter.query.value" @update:model-value="templateFilter.setQuery($event)" />
+                      <FlexButton
+                        type="Transparent"
+                        size="S"
+                        icon-type="icon-plus"
+                        :label="false"
+                        :text="$translate('WORKSTATION_TEMPLATE_ADD')"
+                        :aria-label="$translate('WORKSTATION_TEMPLATE_ADD')"
+                        :title="$translate('WORKSTATION_TEMPLATE_ADD')"
+                        :state="busy ? 'Disabled' : 'Default'"
+                        :handle-click="() => runTemplateAction(close, openAddTemplate)"
+                      />
+                    </div>
+                    <FlexList :options="templateListOptions" :model-value="form.TemplateId ?? ''" :item-props="templateRowProps(setValue, close)" @select="pickTemplate($event.value, setValue, close)">
+                      <template #actions="{ option }">
+                        <div v-if="canEdit && option.value !== ''" class="ws-row-actions">
+                          <FlexButton
+                            type="Transparent"
+                            size="S"
+                            icon-type="icon-pencil"
+                            :label="false"
+                            :text="$translate('WORKSTATION_TEMPLATE_UPDATE')"
+                            :aria-label="templateActionLabel('WORKSTATION_TEMPLATE_UPDATE', option.value)"
+                            :title="$translate('WORKSTATION_TEMPLATE_UPDATE')"
+                            :state="busy ? 'Disabled' : 'Default'"
+                            :handle-click="() => runTemplateAction(close, () => openUpdateTemplate(String(option.value)))"
+                          />
+                          <FlexButton
+                            type="Transparent"
+                            size="S"
+                            icon-type="icon-trash"
+                            :label="false"
+                            :text="$translate('WORKSTATION_TEMPLATE_DELETE')"
+                            :aria-label="templateActionLabel('WORKSTATION_TEMPLATE_DELETE', option.value)"
+                            :title="$translate('WORKSTATION_TEMPLATE_DELETE')"
+                            :state="busy ? 'Disabled' : 'Default'"
+                            :handle-click="() => runTemplateAction(close, () => askDeleteTemplate(String(option.value)))"
+                          />
+                        </div>
+                      </template>
+                    </FlexList>
+                  </template>
+                </FlexInput>
+              </template>
+            </EmtField>
+
+            <!--
+              Error codes of the EMT catalog used at this workstation: a select of @fsdev/input whose flyout holds a filter field and a
+              FlexMultiselectList ("Select all" on top). The closed field shows "N of max selected"; the chosen codes are listed under it,
+              one block per code ("code – title"). The list of the flyout shows the codes chosen when it opened first; the order does not
+              change while it is open, so a row does not jump away under the pointer. With a filter active, only the visible rows change;
+              chosen codes that are filtered out stay chosen. At most WORKSTATION_LIMITS.ERROR_CODES_MAX codes: then the other rows are
+              locked; "Select all" is only there when the whole list fits into the limit.
+              FEATURE-2026-007: linked to a template, the field shows the codes of the template read-only (they are changed with "Update
+              template" in the Template list) and the blocks have no cross. Own codes: under the blocks a note and "Save as template".
+            -->
+            <EmtField :id="ids.errorCodes" inline size="s" :label="$translate('WORKSTATION_ERROR_CODES')" :error="errorCodesError" :hint="errorCodesHint">
+              <template #default="{ describedBy }">
+                <FlexInput
+                  :id="ids.errorCodes"
+                  type="select"
+                  size="s"
+                  :model-value="form.ErrorCodeIds"
+                  :display-value="errorCodesDisplay"
+                  :label="$translate('WORKSTATION_ERROR_CODES')"
+                  :placeholder="$translate('WORKSTATION_ERROR_CODES_PLACEHOLDER')"
+                  :disabled="optionsDisabled"
+                  :readonly="errorCodesReadonly"
+                  :invalid="errorCodesError !== ''"
+                  :aria-describedby="joinIds(describedBy, showSaveAsTemplate ? ids.errorCodesNote : undefined)"
+                  @update:model-value="setErrorCodes($event)"
+                >
+                  <template #flyout="{ value, setValue }">
+                    <FlexInput type="search" size="m" :label="$translate('WORKSTATION_ERROR_CODES')" :model-value="errorCodeFilter.query.value" @update:model-value="errorCodeFilter.setQuery($event)" />
+                    <!-- The flyout content is only mounted while the list is open: mounting it takes the chosen codes that go on top. -->
+                    <FlexMultiselectList
+                      :options="errorCodeListOptions"
+                      :model-value="errorCodeFilter.visibleSelected(value)"
+                      :select-all="errorCodeOptions.length <= WORKSTATION_LIMITS.ERROR_CODES_MAX"
+                      :item-props="errorCodeRowProps"
+                      @vnode-before-mount="pinChosenErrorCodes"
+                      @update:model-value="setValue(errorCodeFilter.merge(value, $event))"
+                    />
+                  </template>
+                </FlexInput>
+
+                <!-- The chosen codes; the cross takes one out, only while the codes can be changed (own codes, options loaded). -->
+                <ul v-if="selectedErrorCodes.length > 0" class="ws-code-list" :aria-label="$translate('WORKSTATION_ERROR_CODES')">
+                  <li v-for="code in selectedErrorCodes" :key="code.id" class="ws-code-item">
+                    <span class="ws-code-text" :title="code.label">{{ code.label }}</span>
+                    <!-- Wrapper: gives the cross the size and colour of the chevron of the field above (tokens of FlexButton). -->
+                    <span v-if="errorCodesEditable" class="ws-code-remove">
+                      <FlexButton
+                        type="Transparent"
+                        size="S"
+                        icon-type="icon-cross"
+                        :label="false"
+                        :text="code.removeLabel"
+                        :aria-label="code.removeLabel"
+                        :title="code.removeLabel"
+                        :state="busy ? 'Disabled' : 'Default'"
+                        :handle-click="() => removeErrorCode(code.id)"
+                      />
+                    </span>
+                  </li>
+                </ul>
+
+                <!-- Own codes: what "Save as template" does on the left, the button on the right. -->
+                <div v-if="showSaveAsTemplate" class="ws-code-footer">
+                  <p :id="ids.errorCodesNote" class="ws-code-note">{{ $translate('WORKSTATION_TEMPLATE_SAVE_AS_HINT') }}</p>
+                  <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('WORKSTATION_TEMPLATE_SAVE_AS')" :state="busy || form.ErrorCodeIds.length === 0 ? 'Disabled' : 'Default'" :handle-click="openSaveAsTemplate" />
+                </div>
+              </template>
+            </EmtField>
+          </div>
+
+          <!-- Read-only: the template and the chosen codes as the same blocks (without cross); a removed or locked code is marked (BR-17). -->
+          <div v-else class="ws-rows">
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_TEMPLATE')" :value="templateText" />
+            <!-- Without codes the slot is left out, so that the row shows a dash. -->
+            <FlexDetailPropertyRow :label="$translate('WORKSTATION_ERROR_CODES')">
+              <template v-if="selectedErrorCodes.length > 0" #value>
+                <ul class="ws-code-list" :aria-label="$translate('WORKSTATION_ERROR_CODES')">
+                  <li v-for="code in selectedErrorCodes" :key="code.id" class="ws-code-item">
+                    <span class="ws-code-text" :title="code.label">{{ code.label }}</span>
+                  </li>
+                </ul>
+              </template>
+            </FlexDetailPropertyRow>
+          </div>
+        </FlexBox>
+
         <FlexCallout v-if="optionsState === 'error'" tone="warning" icon="icon-warning">{{ $translate('WORKSTATION_OPTIONS_UNAVAILABLE') }}</FlexCallout>
 
-        <!-- History (FR-09), read-only; closed at first like the history of the error detail: a long history must not push the rest out of the window. -->
+        <!--
+          History (FR-09), read-only, as in DeviceManager; closed at first like the history of the error detail: a long history must not push
+          the rest out of the window. Without entries the slot renders nothing, so that FlexBox disables its chevron.
+        -->
         <FlexBox v-if="detail !== undefined" :label="$translate('WORKSTATION_SECTION_HISTORY')" :initial-expanded="false">
-          <WorkstationHistory :histories="detail.History ?? []" />
+          <WorkstationHistory v-if="detail.History?.length" :histories="detail.History" />
         </FlexBox>
       </div>
 
@@ -326,15 +364,7 @@
       -->
       <div class="ws-footer">
         <FlexButton v-if="editable" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate(isNew ? 'WORKSTATION_CREATE' : 'WORKSTATION_SAVE')" :state="busy || removed ? 'Disabled' : 'Default'" :handle-click="save" />
-        <FlexButton
-          v-if="editable && isSettings && !noDrawing"
-          type="Secondary"
-          size="M"
-          icon-type="icon-location_ico"
-          :text="$translate('WORKSTATION_MOVE_POSITION')"
-          :state="busy ? 'Disabled' : 'Default'"
-          :handle-click="openInVisualization"
-        />
+        <FlexButton v-if="editable && isSettings && !noDrawing" type="Secondary" size="M" icon-type="icon-location_ico" :text="$translate('WORKSTATION_MOVE_POSITION')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openInVisualization" />
         <FlexButton v-if="canDeleteHere" type="Secondary" size="M" icon-type="icon-trash" :text="$translate('WORKSTATION_DELETE')" :state="busy ? 'Disabled' : 'Default'" :handle-click="deleteWorkstation" />
         <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="$translate(editable ? 'WORKSTATION_CANCEL' : 'WORKSTATION_CLOSE')" :handle-click="closeWorkstationWindows" />
       </div>
@@ -442,7 +472,7 @@ import { FlexButton } from '@fsdev/button';
 import { FlexCallout } from '@fsdev/callout';
 import { FlexEmptyState } from '@fsdev/emptystate';
 import { FlexInput, FlexList, FlexMultiselectList } from '@fsdev/input';
-import { useMultiselectFilter } from '@/composables/useMultiselectFilter';
+import { chosenFirst, useMultiselectFilter } from '@/composables/useMultiselectFilter';
 import { FlexCheckbox } from '@fsdev/checkbox';
 import { FlexModal } from '@fsdev/overlay';
 import { FlexTag } from '@fsdev/tag';
@@ -528,6 +558,7 @@ const ids = {
   description: `${idPrefix}-description`,
   active: `${idPrefix}-active`,
   errorCodes: `${idPrefix}-error-codes`,
+  errorCodesNote: `${idPrefix}-error-codes-note`,
   user: `${idPrefix}-user`,
 };
 
@@ -670,20 +701,67 @@ function errorCodesTextOf(codeIds: string[]): string {
     .join(', ');
 }
 
-const errorCodesText = computed(() => errorCodesTextOf(form.ErrorCodeIds));
-
-/** Text of the closed error code field; empty shows the placeholder of the field. */
-const errorCodesDisplay = computed(() => (form.ErrorCodeIds.length === 0 ? '' : errorCodesTextOf(form.ErrorCodeIds)));
+/** Text of the closed error code field: "N of max selected" (the codes are listed under it); empty shows the placeholder of the field. */
+const errorCodesDisplay = computed(() => (form.ErrorCodeIds.length === 0 ? '' : translate('WORKSTATION_ERROR_CODES_SELECTED').replace('%count%', String(form.ErrorCodeIds.length)).replace('%max%', String(WORKSTATION_LIMITS.ERROR_CODES_MAX))));
 
 /** Filter of the error code flyout: matches the shown name (code and title). */
 const errorCodeFilter = useMultiselectFilter(errorCodeOptions);
 
-const errorCodesHint = computed(() => {
-  if (errorCodesReadonly.value) {
-    return translate('WORKSTATION_TEMPLATE_LINKED_HINT').replace('%name%', currentTemplateName.value);
+/** The codes chosen when the list opened: they go on top, the order then stays while the list is open. */
+const pinnedErrorCodeIds = ref<string[]>([]);
+
+function pinChosenErrorCodes() {
+  pinnedErrorCodeIds.value = [...form.ErrorCodeIds];
+}
+
+const errorCodeListOptions = computed(() => chosenFirst(errorCodeFilter.visibleOptions.value, pinnedErrorCodeIds.value));
+
+/** The codes can be changed here: own codes (not linked to a template) and the options are loaded. */
+const errorCodesEditable = computed(() => !errorCodesReadonly.value && optionsState.value === 'loaded');
+
+interface SelectedErrorCode {
+  id: string;
+  /** "Code – title", with (inactive) for a deactivated code; a code no longer in the catalog says so (BR-17). */
+  label: string;
+  /** Name of the cross: "Remove error code <code>". */
+  removeLabel: string;
+}
+
+/** The chosen codes under the field, in the order of the form; none until the options are loaded (the labels come from them). */
+const selectedErrorCodes = computed<SelectedErrorCode[]>(() => {
+  if (optionsState.value !== 'loaded') {
+    return [];
   }
-  return translate('WORKSTATION_ERROR_CODES_COUNT').replace('%count%', String(form.ErrorCodeIds.length)).replace('%max%', String(WORKSTATION_LIMITS.ERROR_CODES_MAX));
+  return form.ErrorCodeIds.map((id) => {
+    const code = errorCodeChoices.value.find((choice) => choice.ErrorCodeId === id);
+    const removed = translate('WORKSTATION_ERROR_CODE_REMOVED');
+    return {
+      id,
+      label: code !== undefined ? errorCodeLabel(code) : removed,
+      removeLabel: translate('WORKSTATION_ERROR_CODE_REMOVE').replace('%code%', code !== undefined ? code.Code : removed),
+    };
+  });
 });
+
+/** Own codes and a template list to save into: the note and "Save as template" under the chosen codes. */
+const showSaveAsTemplate = computed(() => form.TemplateId === null && !templatesUnavailable.value);
+
+/** Ids for aria-describedby; the missing ones are left out. */
+function joinIds(...idList: (string | undefined)[]): string | undefined {
+  const joined = idList.filter((id) => id !== undefined && id !== '').join(' ');
+  return joined === '' ? undefined : joined;
+}
+
+/** The cross of a chosen code: takes the code out (own codes only, as in the list). */
+function removeErrorCode(id: string) {
+  if (busy.value || !errorCodesEditable.value) {
+    return;
+  }
+  setErrorCodes(form.ErrorCodeIds.filter((codeId) => codeId !== id));
+}
+
+/** Linked: which template the codes come from. Own codes: the count is in the field, the note sits next to "Save as template". */
+const errorCodesHint = computed(() => (errorCodesReadonly.value ? translate('WORKSTATION_TEMPLATE_LINKED_HINT').replace('%name%', currentTemplateName.value) : ''));
 
 const errorCodesError = computed(() => fieldError('ErrorCodeIds'));
 
@@ -1825,15 +1903,79 @@ watch(getLastChanged, (change) => {
   flex-wrap: wrap;
   gap: 8px;
 }
-/* A field with one button on its right (error codes + "Save as template"): the field takes the rest of the row. */
-.ws-field-with-action {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
 .ws-field-grow {
   flex: 1 1 auto;
   min-width: 0;
+}
+/*
+ * The chosen error codes, one block per code from top to bottom: one framed list on a light grey surface, a line between the blocks,
+ * the text on one line (cut with an ellipsis, the whole text in the tooltip) and the cross at the end. Under the field (EmtField puts
+ * 4px between its children, 4px more here) or as the value of the read-only row.
+ */
+.ws-code-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 1px solid var(--outline, #e3e3e3);
+  border-radius: 4px;
+  background: var(--background-neutral, #f7f7f7);
+  overflow: hidden;
+}
+/*
+ * Every block equally high: 24px, as the select above (FlexInput size s), the text on one line, also in the read-only list without
+ * crosses. Text and cross line up with the field: the list has the 1px border of the field and its insets (size s: 6px left, 4px
+ * right). The global rule of the shell (Spectre: `ul li, ol li { margin-top: .4rem }`) also hits these <li>: no margin of their own
+ * (as ErrorCodeGrid.vue).
+ */
+.ws-code-item {
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  margin: 0;
+  padding: 0 4px 0 6px;
+}
+/*
+ * The cross: 12×12px, in the colour of the chevron of the field (FlexInput size s: --text-disabled), centred under the 14px chevron
+ * (1px more on the right). Set through the tokens of FlexButton, which are declared on :root and so inherit: a 12px button without
+ * padding or border, its icon 12px, its colour (--text-body) grey here only.
+ */
+.ws-code-remove {
+  --fsbtn-height-s: 12px;
+  --fsbtn-padding-x-s: 0;
+  --fsbtn-border-width: 0;
+  --fsbtn-icon-size-sm: 12px;
+  --text-body: var(--text-disabled, #adadad);
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding-right: 1px;
+}
+.ws-code-item + .ws-code-item {
+  border-top: 1px solid var(--outline, #e3e3e3);
+}
+.ws-code-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.3px;
+  color: var(--text-body, #343437);
+}
+/* Under the codes: the note on the left (as the note of EmtField), "Save as template" on the right. */
+.ws-code-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+}
+.ws-code-note {
+  margin: 0;
+  font-size: 13.3px;
+  line-height: 1.3;
+  color: var(--text-placeholder, #6b6b6b);
 }
 /* Filter of the Template list with "Add template" on its right. */
 .ws-flyout-search {
