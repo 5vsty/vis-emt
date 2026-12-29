@@ -10,6 +10,8 @@ export interface ModuleConfig {
   TranslationsPath?: string;
   /** Workstations (FEATURE-2026-002); missing = feature off. */
   Workstation?: WorkstationModuleConfig;
+  /** The chat about errors; missing = off. */
+  Chat?: { Enabled?: boolean };
   /** Tone name per status: neutral | info | success | warning | error. Other values are ignored (utils/statusTone.ts). */
   StatusColors?: Record<string, unknown>;
   /** The operator page: what a tile shows (at most 3 of Title, Code, Status, ReportedAt, ErrorNumber) and which statuses colour it. */
