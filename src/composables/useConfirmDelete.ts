@@ -7,8 +7,10 @@ import type { backendToFrontendMessage } from '@/messages/backendToFrontend';
 import type { frontendToBackendMessage } from '@/messages/frontendToBackend';
 
 interface PendingDelete {
-  /** Translation key of the question in the dialog. */
+  /** Translation key of the question in the dialog; its %code% is replaced by `code`. */
   description: string;
+  /** The code the person sees in the table and the window (EC10000002). */
+  code: string;
   /** Translation key of the title of the overlay shown when the backend refuses. */
   failedTitle: string;
   request: frontendToBackendMessage;
@@ -25,8 +27,8 @@ export function useConfirmDelete() {
   const pending = ref<PendingDelete | null>(null);
 
   const open = computed(() => pending.value !== null);
-  /** The question of the dialog (translated); empty while the dialog is closed. */
-  const message = computed(() => (pending.value === null ? '' : translate(pending.value.description)));
+  /** The question of the dialog (translated, with the code); empty while the dialog is closed. */
+  const message = computed(() => (pending.value === null ? '' : translate(pending.value.description).replace('%code%', pending.value.code)));
 
   function cancel() {
     pending.value = null;
@@ -49,9 +51,10 @@ export function useConfirmDelete() {
   }
 
   /** The backend refuses codes in use and "Other". */
-  function askDeleteErrorCode(errorCodeId: string, onDeleted?: () => void) {
+  function askDeleteErrorCode(errorCodeId: string, code: string, onDeleted?: () => void) {
     pending.value = {
       description: 'EMT_CONFIRM_DELETE_CODE',
+      code,
       failedTitle: 'EMT_DELETE_CODE_FAILED',
       request: { ID: MESSAGE_ID.EMT, funcDeleteErrorCode: '', ErrorCodeId: errorCodeId },
       onDeleted,

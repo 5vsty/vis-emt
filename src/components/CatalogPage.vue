@@ -126,17 +126,17 @@ function openRow(row: FlexTableRow) {
 
 /** Every code offers delete; the backend refuses codes in use and "Other", and that refusal is shown as an overlay. */
 const rowActions: FlexTableRowAction[] = [
-  { id: 'edit', label: translate('EMT_EDIT_CODE'), icon: 'pencil' },
+  { id: 'edit', label: translate('EMT_EDIT'), icon: 'pencil' },
   { id: 'delete', label: translate('EMT_DELETE'), icon: 'trash' },
 ];
 
-/** The row of the event is a copy: only its key is used. A deleted code may still be open in the editor window, so that is closed too. */
+/** The row of the event is a copy: only its key and its code are used. A deleted code may still be open in the editor window, so that is closed too. */
 function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
   const errorCodeId = String(row.ErrorCodeId);
   if (id === 'edit') {
     openEditor(errorCodeId);
   } else if (id === 'delete') {
-    confirmDelete.askDeleteErrorCode(errorCodeId, closeEditor);
+    confirmDelete.askDeleteErrorCode(errorCodeId, String(row.Code), closeEditor);
   }
 }
 

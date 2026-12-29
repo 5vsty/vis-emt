@@ -377,7 +377,7 @@ function remove() {
   if (isNew.value || busy.value) {
     return;
   }
-  confirmDelete.askDeleteErrorCode(codeId.value, close);
+  confirmDelete.askDeleteErrorCode(codeId.value, form.Code, close);
 }
 
 onMounted(open);

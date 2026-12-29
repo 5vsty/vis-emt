@@ -61,6 +61,7 @@ EMT_DISCARD;Verwerfen;Discard;;;;
 EMT_SAVE;Speichern;Save;;;;
 EMT_CREATE;Erstellen;Create;;;;
 EMT_DELETE;Löschen;Delete;;;;
+EMT_EDIT;Bearbeiten;Edit;Modifier;Edytuj;Modifica;Upravit
 EMT_YES;Ja;Yes;;;;
 EMT_NO;Nein;No;;;;
 EMT_DETAIL;Fehler;Error;;;;
@@ -95,7 +96,7 @@ EMT_COL_IS_USED;Verwendet;In use;;;;
 EMT_NEW_CODE;Neuer Fehlercode;New error code;;;;
 EMT_EDIT_CODE;Fehlercode bearbeiten;Edit error code;;;;
 EMT_CODE_EDITOR;Fehlercode-Editor;Error code editor;;;;
-EMT_CONFIRM_DELETE_CODE;Möchten Sie diesen Fehlercode wirklich löschen?;Are you sure you want to delete this error code?;Voulez-vous vraiment supprimer ce code d’erreur ?;Czy na pewno chcesz usunąć ten kod błędu?;Sei sicuro di voler eliminare questo codice errore?;Opravdu chcete smazat tento kód chyby?
+EMT_CONFIRM_DELETE_CODE;Möchten Sie den Fehlercode %code% wirklich löschen?;Are you sure you want to delete error code %code%?;Voulez-vous vraiment supprimer le code d’erreur %code% ?;Czy na pewno chcesz usunąć kod błędu %code%?;Sei sicuro di voler eliminare il codice errore %code%?;Opravdu chcete smazat kód chyby %code%?
 EMT_DELETE_CODE_TITLE;Fehlercode löschen;Delete error code;Supprimer le code d’erreur;Usuń kod błędu;Elimina codice errore;Smazat kód chyby
 EMT_DELETE_CODE_FAILED;Der Fehlercode konnte nicht gelöscht werden.;The error code could not be deleted.;;;;
 EMT_VALIDATION_REQUIRED;Pflichtfeld;Required field;;;;
