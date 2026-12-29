@@ -139,7 +139,7 @@ import { sendRequest } from '@/utils/requests';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import { useFitToViewport } from '@/composables/useFitToViewport';
 import { useUserGuide } from '@/composables/useUserGuide';
-import { fillPlaceholders, gridCodes, isReportedAt, latestErrorByCode, tileState, type TileState } from '@/utils/errorCodeGrid';
+import { fillPlaceholders, gridCodes, isReportedAt, latestErrorByCode, TILE_STATE_LABEL_KEY, tileState, type TileState } from '@/utils/errorCodeGrid';
 import type { IFuncResponseAcknowledgeAllErrors, IFuncResponseChangeError, IFuncResponseGetMyErrors, IFuncResponseGetReportFormData, IFuncResponseSubmitError } from '@/messages/backendToFrontend';
 import type { ErrorCodeOption, ErrorSummary, ReportWorkstation } from '@/types';
 import { FlexAppIcon, FlexDetailPropertyRow, FlexStack } from '@fsdev/base';
@@ -259,9 +259,9 @@ const keptCount = computed(() => ackErrors.value.filter((error) => error.ButtonS
 const reportedCountText = computed(() => (reportedCount.value === 1 ? translate('EMT_REPORTED_COUNT_ONE') : fillPlaceholders(translate('EMT_REPORTED_COUNT'), { count: String(reportedCount.value) })));
 const hasRegularCodes = computed(() => codes.value.some((code) => !code.IsOther));
 const stateLabels = computed<Record<Exclude<TileState, 'Normal'>, string>>(() => ({
-  Reported: translate('EMT_BTN_REPORTED'),
-  TicketCreated: translate('EMT_BTN_TICKET_CREATED'),
-  InProgress: translate('EMT_BTN_IN_PROGRESS'),
+  Reported: translate(TILE_STATE_LABEL_KEY.Reported),
+  TicketCreated: translate(TILE_STATE_LABEL_KEY.TicketCreated),
+  InProgress: translate(TILE_STATE_LABEL_KEY.InProgress),
 }));
 /** The translated state of the tile of an error (empty when it is not on a tile). */
 function stateLabelOf(error: ErrorSummary): string {

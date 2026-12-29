@@ -29,11 +29,22 @@ const TILE_STATE_BY_BUTTON_STATE: Record<string, TileState> = {
   IN_PROGRESS: 'InProgress',
 };
 
-/** The status of the StatusColors config whose tone a tile state takes (Reported -> NEW, TicketCreated -> ACKNOWLEDGED, InProgress -> IN_PROGRESS). */
+/**
+ * The status of the StatusColors config whose tone a tile state takes (Reported -> NEW, InProgress -> IN_PROGRESS). The reporter sees three looks only
+ * (FEATURE-2026-010, E-03): TicketCreated looks like Reported (a ticket nobody works on yet), so it takes the tone of NEW. The state itself is not merged
+ * into Reported: ReportPage uses it to tell that the reporter can no longer cancel the error.
+ */
 export const TILE_STATE_TONE_STATUS: Record<Exclude<TileState, 'Normal'>, string> = {
   Reported: 'NEW',
-  TicketCreated: 'ACKNOWLEDGED',
+  TicketCreated: 'NEW',
   InProgress: 'IN_PROGRESS',
+};
+
+/** The translation key of the text of a tile state; TicketCreated reads as Reported (E-03, see TILE_STATE_TONE_STATUS). */
+export const TILE_STATE_LABEL_KEY: Record<Exclude<TileState, 'Normal'>, string> = {
+  Reported: 'EMT_BTN_REPORTED',
+  TicketCreated: 'EMT_BTN_REPORTED',
+  InProgress: 'EMT_BTN_IN_PROGRESS',
 };
 
 /** Normal when there is no error with a button state (no Active error of the code at the workstation). */

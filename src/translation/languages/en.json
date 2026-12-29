@@ -125,6 +125,7 @@
   "EMT_EVENT_NotificationFailed": "Notification failed",
   "EMT_REASON_Forbidden": "You do not have permission.",
   "EMT_REASON_NotFound": "Not found.",
+  "EMT_DETAIL_GONE": "This error no longer exists. It was deleted after its retention period.",
   "EMT_REASON_ValidationFailed": "The input is invalid.",
   "EMT_REASON_InvalidTransition": "This action is not possible in the current status.",
   "EMT_REASON_FinalState": "The error is already finished.",

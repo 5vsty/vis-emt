@@ -67,6 +67,11 @@
       </div>
     </template>
 
+    <!-- The error cannot be read (e.g. deleted after its retention period, opened from an old notification): a clear message, never an empty window. -->
+    <div v-else-if="loadFailure !== ''" class="emt-detail__body">
+      <FlexCallout tone="info" icon="icon-info">{{ loadFailure }}</FlexCallout>
+    </div>
+
     <!-- Closing the error asks once; the reason is optional (FlexModal, confirmation configuration, the field is its body). -->
     <FlexModal
       as-confirm
@@ -133,6 +138,8 @@ const error = ref<ErrorSummary>();
 const events = ref<ErrorEvent[]>([]);
 const allowedActions = ref<ErrorAction[]>([]);
 const codeDescription = ref('');
+/** Why the error could not be read (translated); empty while it is loading or shown. */
+const loadFailure = ref('');
 
 const busy = ref(false);
 /** The confirmation of "Close error" is open. */
@@ -181,6 +188,10 @@ async function load() {
     events.value = response.Events ?? [];
     allowedActions.value = response.AllowedActions ?? [];
     codeDescription.value = response.CodeDescription ?? '';
+    loadFailure.value = '';
+  } else if (error.value === undefined) {
+    // NotFound = purged after the retention period; the other reasons (no permission, service unavailable) have their own text
+    loadFailure.value = translate(response.Reason === 'NotFound' ? 'EMT_DETAIL_GONE' : 'EMT_REASON_' + (response.Reason ?? 'Internal'));
   }
 }
 

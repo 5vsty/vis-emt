@@ -125,6 +125,7 @@ EMT_EVENT_NotificationRemoved;Benachrichtigung entfernt;Notification removed;;;;
 EMT_EVENT_NotificationFailed;Benachrichtigung fehlgeschlagen;Notification failed;;;;
 EMT_REASON_Forbidden;Keine Berechtigung.;You do not have permission.;;;;
 EMT_REASON_NotFound;Nicht gefunden.;Not found.;;;;
+EMT_DETAIL_GONE;Dieser Fehler existiert nicht mehr. Er wurde nach Ablauf der Aufbewahrungsfrist gelöscht.;This error no longer exists. It was deleted after its retention period.;;;;
 EMT_REASON_ValidationFailed;Die Eingaben sind ungültig.;The input is invalid.;;;;
 EMT_REASON_InvalidTransition;Diese Aktion ist im aktuellen Status nicht möglich.;This action is not possible in the current status.;;;;
 EMT_REASON_FinalState;Der Fehler ist bereits abgeschlossen.;The error is already finished.;;;;
