@@ -27,6 +27,14 @@ const unread = computed(() => (available.value ? chatState().totalUnread : 0));
   z-index: 1;
 }
 
+/* The mobile layout of the shell has its own ticket button in the bottom right corner, on top of the page. */
+@media (max-width: 740px) {
+  .emt-chat-float {
+    right: auto;
+    left: 24px;
+  }
+}
+
 .emt-chat-float__button {
   width: 48px;
   height: 48px;

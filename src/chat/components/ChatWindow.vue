@@ -46,6 +46,7 @@ import { chatCommit, chatState, getChatHost } from '../config';
 import { refreshConversations } from '../session';
 import { topicTitle, useChatTranslate } from '../text';
 import { useOnScreen } from '../useOnScreen';
+import { useFitToViewport } from '@/composables/useFitToViewport';
 import ChatConversationList from './ChatConversationList.vue';
 import ChatThread from './ChatThread.vue';
 import QuickMessageSettings from './QuickMessageSettings.vue';
@@ -65,6 +66,8 @@ const props = withDefaults(
 const translate = useChatTranslate();
 const root = ref<HTMLElement | null>(null);
 const { inView } = useOnScreen(root);
+// On narrow screens (<= 740px) the adaptive window has no height of its own for its content: without this the chat is 0px high. 16 = its bottom padding + 1.
+useFitToViewport(root, () => window.innerWidth <= 740, [], 16);
 
 const current = ref(props.topicId);
 const notice = ref('');

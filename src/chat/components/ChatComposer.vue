@@ -69,4 +69,11 @@ function onKeydown(event: KeyboardEvent) {
   font-size: 12px;
   color: var(--gray-5c5c5c, #5c5c5c);
 }
+
+/* The mobile layout of the shell keeps its ticket button in the bottom right corner, on top of the window: Send stays beside it. */
+@media (max-width: 740px) {
+  .chat-composer {
+    padding-right: 72px;
+  }
+}
 </style>

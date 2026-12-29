@@ -11,7 +11,7 @@ const BOTTOM_GAP_PX = 8;
  * It is measured again on resize / orientation change, when the shell container or the body changes size and when one of the `triggers` changes.
  * The shell keeps module windows alive while they are hidden: then the listeners are detached and the element is not measured (it has no position).
  */
-export function useFitToViewport(target: Ref<HTMLElement | null>, enabled: () => boolean = () => true, triggers: WatchSource[] = []) {
+export function useFitToViewport(target: Ref<HTMLElement | null>, enabled: () => boolean = () => true, triggers: WatchSource[] = [], bottomGap = BOTTOM_GAP_PX) {
   let observer: ResizeObserver | undefined;
   let observedContainer: Element | null | undefined;
   let attached = false;
@@ -31,7 +31,7 @@ export function useFitToViewport(target: Ref<HTMLElement | null>, enabled: () =>
     }
     const container = document.querySelector(SHELL_CONTAINER_SELECTOR);
     const bottom = container === null ? window.innerHeight : Math.min(window.innerHeight, container.getBoundingClientRect().bottom);
-    const height = Math.max(0, Math.floor(bottom - element.getBoundingClientRect().top - BOTTOM_GAP_PX));
+    const height = Math.max(0, Math.floor(bottom - element.getBoundingClientRect().top - bottomGap));
     element.style.height = `${height}px`;
   }
 
