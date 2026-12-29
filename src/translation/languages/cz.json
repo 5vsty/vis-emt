@@ -148,6 +148,8 @@
   "EMT_NOTIF_STATUS_CHANGED": "$_prop{ErrorNumber}: Status ist jetzt $_prop{Detail_de} (von $_prop{ActorName})",
   "EMT_NOTIF_NOTE_ADDED": "$_prop{ErrorNumber}: neue Notiz von $_prop{ActorName}: $_prop{Detail_de}",
   "EMT_NOTIF_SEVERITY_CHANGED": "$_prop{ErrorNumber}: Schweregrad ist jetzt $_prop{Detail_de}",
+  "EMT_NOTIF_CHAT_MESSAGE": "$_prop{ActorName} píše k $_prop{ErrorNumber}: $_prop{CodeTitle_de} ($_prop{LocationPath})",
+  "EMT_NOTIF_CHAT_INSTRUCTIONS": "Otevřete chat, přečtěte si zprávu a odpovězte.",
   "EMT_NOTIFICATION_OK": "OK",
   "EMT_NOTIFICATION_OPEN": "Öffnen",
   "EMT_NOTIFICATION_CREATE_TICKET": "Ticket erstellen",
