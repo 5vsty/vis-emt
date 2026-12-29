@@ -150,6 +150,8 @@
   "EMT_NOTIF_STATUS_CHANGED": "$_prop{ErrorNumber}: status is now $_prop{Detail_en} (by $_prop{ActorName})",
   "EMT_NOTIF_NOTE_ADDED": "$_prop{ErrorNumber}: new note by $_prop{ActorName}: $_prop{Detail_en}",
   "EMT_NOTIF_SEVERITY_CHANGED": "$_prop{ErrorNumber}: severity is now $_prop{Detail_en}",
+  "EMT_NOTIF_CHAT_MESSAGE": "$_prop{ActorName} wrote about $_prop{ErrorNumber}: $_prop{CodeTitle_en} ($_prop{LocationPath})",
+  "EMT_NOTIF_CHAT_INSTRUCTIONS": "Open the chat to read the message and answer.",
   "EMT_NOTIFICATION_OK": "OK",
   "EMT_NOTIFICATION_OPEN": "Open",
   "EMT_NOTIFICATION_CREATE_TICKET": "Create ticket",

@@ -61,6 +61,7 @@
         no cancel (cancelling is the reporter's, on the tile).
       -->
       <div v-if="hasActions" class="emt-detail__footer">
+        <ErrorChatButton v-if="showChat" :error-id="error.ErrorId" />
         <!-- The main action is on the right (UI Kit, FEATURE-2026-009). -->
         <FlexButton v-if="canResolve" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CLOSE_ERROR')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openResolve" />
         <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" :icon="false" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
@@ -114,6 +115,8 @@ import { formatDateTime, useTranslate } from '@/utils/format';
 import type { IFuncErrorChanged, IFuncResponseChangeError, IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorAction, ErrorEvent, ErrorSummary } from '@/types';
 import { statusTone } from '@/utils/statusTone';
+import ErrorChatButton from '@/chat/integration/ErrorChatButton.vue';
+import { isErrorOpen, useChatAvailable } from '@/chat/integration/errorChat';
 import ErrorHistory from './ErrorHistory.vue';
 
 /** Opened as adaptive window from the Open button of a notification; the props are the window's Options. */
@@ -130,6 +133,7 @@ const props = withDefaults(
 
 const translate = useTranslate();
 const canManage = useHasPermission(EMT_PERMISSIONS.PERMISSIONS.MANAGE_ERRORS);
+const chatAvailable = useChatAvailable();
 
 /** The last push about a changed error (somebody else changed it, or an action of this window came back). */
 const { getLastErrorChanged } = mapGetters<{ getLastErrorChanged: ComputedRef<IFuncErrorChanged | null> }>(STORE_KEY);
@@ -162,8 +166,10 @@ const showCreateTicket = computed(() => !props.readOnly && canManage.value && al
 const canResolve = computed(() => !props.readOnly && canManage.value && allowedActions.value.includes('Resolve'));
 /** The newest entry first: the history is for looking back, what happened last is what one wants to see. */
 const eventsNewestFirst = computed(() => [...events.value].sort((a, b) => b.At - a.At || b.Seq - a.Seq));
+/** The chat with the reporter, while the error is open (its conversation is deleted when it ends). */
+const showChat = computed(() => !props.readOnly && canManage.value && chatAvailable.value && error.value !== undefined && isErrorOpen(error.value.Status));
 /** The footer is shown only when it holds a button. */
-const hasActions = computed(() => (showCreateTicket.value && canCreateTicket()) || canResolve.value);
+const hasActions = computed(() => showChat.value || (showCreateTicket.value && canCreateTicket()) || canResolve.value);
 /** The current status of the ticket (read directly from the ticketing module); empty when it is not known. */
 const ticketStatusText = computed(() => (error.value?.TicketStatus ? translate('EMT_TICKET_STATUS_' + error.value.TicketStatus) : ''));
 /** The name of the workstation of the error as it was when it was reported (its code if it had no name); empty for an error without one. It replaces the place row. */

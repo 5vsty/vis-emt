@@ -14,6 +14,7 @@ import ErrorDetail from './components/ErrorDetail.vue';
 import CatalogPage from './components/CatalogPage.vue';
 import ErrorCodeEditor from './components/ErrorCodeEditor.vue';
 import { registerWorkstations, withWorkstationMessages } from './workstations';
+import { registerChat, withChatMessages } from './chat/integration/registerChat';
 
 declare module '@fsdev/pluginapi' {
   interface ModuleConfigWrapper {
@@ -262,11 +263,14 @@ export const initialize: Initialize = (api) => {
 
   // Workstations (FEATURE-2026-002), only with Workstation.Enabled in the module config.
   const workstationsEnabled = registerWorkstations(Object.values(moduleConfig)[0].Workstation);
+  // The chat about errors, only with Chat.Enabled in the module config.
+  const chatEnabled = registerChat(Object.values(moduleConfig)[0].Chat);
+  const messageHandler = workstationsEnabled ? withWorkstationMessages(handleMessageReceived) : handleMessageReceived;
 
   return {
     messageHandler: {
       genericObjectHandlerIgnoreIDList: Object.values(MESSAGE_ID),
-      messageHandler: workstationsEnabled ? withWorkstationMessages(handleMessageReceived) : handleMessageReceived,
+      messageHandler: chatEnabled ? withChatMessages(messageHandler) : messageHandler,
     },
   };
 };
