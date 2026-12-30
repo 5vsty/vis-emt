@@ -38,7 +38,7 @@ export async function loadConversations(count = chatState().conversations.length
     if (!response.HasMore || response.Conversations.length === 0 || conversations.length >= count) {
       // an entry can move to the next page while the pages are read
       const unique = [...new Map(conversations.map((entry) => [entry.Topic.TopicId, entry])).values()];
-      chatCommit('listLoaded', { conversations: unique, hasMore: response.HasMore, totalUnread: response.TotalUnread });
+      chatCommit('listLoaded', { userId: response.UserId, conversations: unique, hasMore: response.HasMore, totalUnread: response.TotalUnread });
       return;
     }
   }
@@ -142,6 +142,21 @@ export function openChat(topicId = '') {
     Position: 'right',
     Size: 'small',
   });
+}
+
+/** The window that writes one quick message; without an id it writes a new one. */
+export function openQuickMessageEditor(quickMessageId = '') {
+  getEventBus().emit(CHAT_HOST_EVENTS.EVENT_ADAPTIVE_WINDOW, {
+    PageType: 'adaptive',
+    Id: getChatHost().quickMessageWindowId,
+    Options: { quickMessageId, headerTitle: quickMessageId === '' ? 'CHAT_QUICK_NEW' : 'CHAT_QUICK_EDIT' },
+    Position: 'right',
+    Size: 'small',
+  });
+}
+
+export function closeQuickMessageEditor() {
+  getEventBus().emit(CHAT_HOST_EVENTS.EVENT_CLOSE_ALL_ADAPTIVE_WINDOWS, { Position: 'right' });
 }
 
 function onConnectionState(connectionState: unknown) {

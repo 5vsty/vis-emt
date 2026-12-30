@@ -236,15 +236,11 @@ export const initialize: Initialize = (api) => {
 
   // The error code catalog lives under Settings > EMT, like the other modules' administration screens.
   const moduleName = Object.values(moduleConfig)[0].ModuleInstanceNameTranslationKey || Object.values(moduleConfig)[0].ModuleInstanceName || 'EMT';
+  const settingsMenuItem = { name: moduleName, id: MENU.SETTINGS, collapsable: false, collapsed: false };
 
   ConfigStore.addMenuEntry({
     mainMenuEntry: MainMenuID.Settings,
-    menuItem: {
-      name: moduleName,
-      id: MENU.SETTINGS,
-      collapsable: false,
-      collapsed: false,
-    },
+    menuItem: settingsMenuItem,
     subMenuItem: {
       name: 'EMT_MENU_CATALOG',
       id: MENU.CATALOG,
@@ -264,7 +260,7 @@ export const initialize: Initialize = (api) => {
   // Workstations (FEATURE-2026-002), only with Workstation.Enabled in the module config.
   const workstationsEnabled = registerWorkstations(Object.values(moduleConfig)[0].Workstation);
   // The chat about errors, only with Chat.Enabled in the module config.
-  const chatEnabled = registerChat(Object.values(moduleConfig)[0].Chat);
+  const chatEnabled = registerChat(Object.values(moduleConfig)[0].Chat, settingsMenuItem);
   const messageHandler = workstationsEnabled ? withWorkstationMessages(handleMessageReceived) : handleMessageReceived;
 
   return {

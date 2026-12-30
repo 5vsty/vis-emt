@@ -8,10 +8,10 @@ export interface ChatHost {
   storeKey: string;
   /** Id of the adaptive window that shows ChatWindow. */
   windowId: string;
+  /** Id of the adaptive window that shows QuickMessageEditor. */
+  quickMessageWindowId: string;
   /** Whether the current user may chat at all (reactive). */
   hasAccess: () => boolean;
-  /** Whether the current user may change the quick messages (reactive); the backend checks it again. */
-  canManageQuickMessages: () => boolean;
 }
 
 let host: ChatHost | null = null;

@@ -24,11 +24,20 @@ export function topicTitle(topic: ChatTopic): string {
   return [topic.Reference, topic.Title].filter((part) => part !== '').join(' · ');
 }
 
-/** The time only for today, otherwise with the date: 05.12.2026, 14:03. */
+const isToday = (date: Date) => date.toDateString() === new Date().toDateString();
+const timeText = (date: Date) => date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dateText = (date: Date) => date.toLocaleDateString('en-GB').replace(/\//g, '.');
+
+/** For a message: the time only for today, otherwise with the date: 05.12.2026, 14:03. */
 export function formatChatTime(epochMs: number): string {
   const date = new Date(epochMs);
-  const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString('en-GB').replace(/\//g, '.')}, ${time}`;
+  return isToday(date) ? timeText(date) : `${dateText(date)}, ${timeText(date)}`;
+}
+
+/** For the list of conversations: the time for today, otherwise only the date: 05.12.2026. */
+export function formatChatListTime(epochMs: number): string {
+  const date = new Date(epochMs);
+  return isToday(date) ? timeText(date) : dateText(date);
 }
 
 /** The number on a badge. */

@@ -8,6 +8,8 @@ export interface ChatTopic {
   Reference: string;
   Context: string;
   OwnerName: string;
+  /** When the topic started (Unix time in ms). */
+  CreatedAt: number;
 }
 
 export interface ChatMessage {

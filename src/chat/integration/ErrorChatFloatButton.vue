@@ -36,8 +36,8 @@ const unread = computed(() => (available.value ? chatState().totalUnread : 0));
 }
 
 .emt-chat-float__button {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -46,17 +46,13 @@ const unread = computed(() => (available.value ? chatState().totalUnread : 0));
   border-radius: 50%;
   background: var(--selection, #83bb26);
   color: var(--text-inverted, #ffffff);
-  font-size: 1.1rem;
+  font-size: 16px;
   box-shadow: 0 0 9px 1px rgba(68, 60, 91, 0.21);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-.emt-chat-float__button:hover,
-.emt-chat-float__button:active {
-  background: var(--primary-dark, #343437);
-}
 
 .emt-chat-float__button:focus-visible {
   outline: 2px solid var(--text-body, #343437);

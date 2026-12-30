@@ -1,5 +1,5 @@
 <template>
-  <div v-if="items.length > 0" class="chat-quick" role="group" :aria-label="translate('CHAT_QUICK_MESSAGES')">
+  <div v-if="items.length > 0" class="chat-quick" role="group" :aria-label="translate('CHAT_QUICK_MESSAGES')" @wheel="onWheel">
     <button v-for="item in items" :key="item.Id" type="button" class="chat-quick__item" :disabled="disabled" @click="emit('send', item.Text)">{{ item.Text }}</button>
   </div>
 </template>
@@ -20,38 +20,48 @@ const emit = defineEmits<{ (event: 'send', text: string): void }>();
 const translate = useChatTranslate();
 const items = computed(() => chatState().quickMessages);
 
+/** The plain wheel of a mouse moves the row sideways; the browser does that only with Shift. */
+function onWheel(event: WheelEvent) {
+  // Ctrl zooms; Shift and a touchpad moving sideways already work
+  if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
+    return;
+  }
+  const row = event.currentTarget as HTMLElement;
+  const before = row.scrollLeft;
+  // Firefox may count in lines instead of pixels
+  row.scrollLeft += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
+  if (row.scrollLeft !== before) {
+    event.preventDefault();
+  }
+}
+
 onMounted(() => void loadQuickMessages());
 </script>
 
 <style scoped>
-/* At most two rows, then it scrolls in itself: many sentences must not push the conversation away. */
+/* One row that scrolls sideways: many sentences must not push the conversation away. */
 .chat-quick {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
-  max-height: 76px;
-  overflow-y: auto;
+  overflow-x: auto;
+  /* hidden, but the row still scrolls: wheel (onWheel), touch, touchpad and keyboard */
+  scrollbar-width: none;
 }
 
 .chat-quick__item {
+  flex: none;
   min-height: 34px;
-  max-width: 100%;
   padding: 4px 12px;
   border: 1px solid var(--outline, #e3e3e3);
-  border-radius: 17px;
-  background: var(--background-primary-interface, #ffffff);
+  border-radius: 4px;
+  background: var(--neutral-50, #f5f5f5);
   color: var(--text-body, #343437);
   font: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
+  font-size: 13.3px;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-}
-
-.chat-quick__item:hover:not(:disabled),
-.chat-quick__item:active:not(:disabled) {
-  background: var(--neutral-50, #f5f5f5);
 }
 
 .chat-quick__item:focus-visible {

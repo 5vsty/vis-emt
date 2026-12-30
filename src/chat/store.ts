@@ -11,7 +11,7 @@ export interface ChatStoreState {
   listState: ChatLoadState;
   listReason: string;
   threads: Record<string, ChatThread>;
-  /** Whose drafts and unsent messages these are; '' = nobody opened a conversation yet. */
+  /** The current user, whose drafts and unsent messages these are; '' = nothing was read yet. */
   userId: string;
   /** What was typed and not sent, per topic: it survives closing the window. */
   drafts: Record<string, string>;
@@ -74,6 +74,15 @@ function removeOutgoing(state: ChatStoreState, topicId: string, id: string) {
   }
 }
 
+function setUser(state: ChatStoreState, userId: string) {
+  if (state.userId !== '' && state.userId !== userId) {
+    // somebody else signed in on this device
+    state.drafts = {};
+    state.outbox = {};
+  }
+  state.userId = userId;
+}
+
 const mutations = {
   listLoading(state: ChatStoreState) {
     // a list that is shown already stays while it is read again
@@ -81,7 +90,8 @@ const mutations = {
       state.listState = 'loading';
     }
   },
-  listLoaded(state: ChatStoreState, payload: { conversations: ChatConversation[]; hasMore: boolean; totalUnread: number }) {
+  listLoaded(state: ChatStoreState, payload: { userId: string; conversations: ChatConversation[]; hasMore: boolean; totalUnread: number }) {
+    setUser(state, payload.userId);
     state.conversations = payload.conversations.filter((entry) => state.closed[entry.Topic.TopicId] === undefined);
     state.hasMore = payload.hasMore;
     state.totalUnread = payload.totalUnread;
@@ -100,12 +110,7 @@ const mutations = {
     if (state.closed[topicId] !== undefined) {
       return;
     }
-    if (state.userId !== '' && state.userId !== thread.userId) {
-      // somebody else signed in on this device
-      state.drafts = {};
-      state.outbox = {};
-    }
-    state.userId = thread.userId;
+    setUser(state, thread.userId);
     const current = state.threads[topicId];
     state.threads[topicId] = {
       ...thread,
@@ -192,7 +197,7 @@ const mutations = {
   },
   /**
    * The permission is gone, maybe only for the moment of a reconnect: nothing of the conversations stays. What was typed is kept, but it is
-   * only shown again to the same user (see threadLoaded).
+   * only shown again to the same user (see setUser).
    */
   clear(state: ChatStoreState) {
     const { userId, drafts, outbox, connections, windowShown, requested } = state;

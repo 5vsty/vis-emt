@@ -1,4 +1,4 @@
-import { ConfigStore, store } from '@fsdev/pluginapi';
+import { ConfigStore, MainMenuID, store } from '@fsdev/pluginapi';
 import { getEventBus } from '@fsdev/eventbus/eventBus.js';
 import { EMT_PERMISSIONS, MESSAGE_ID, STORE_KEY } from '@/constants';
 import { chatState, setChatHost } from '../config';
@@ -7,6 +7,8 @@ import { handleChatMessages } from '../messageHandler';
 import { refreshConversations, startChatSession } from '../session';
 import { chatStore } from '../store';
 import ChatWindow from '../components/ChatWindow.vue';
+import QuickMessageEditor from '../components/QuickMessageEditor.vue';
+import QuickMessagePage from '../components/QuickMessagePage.vue';
 import { canChat, enableErrorChat, hasChatPermission } from './errorChat';
 import cz from '../translation/cz.json';
 import de from '../translation/de.json';
@@ -22,8 +24,21 @@ const CHAT_ID = {
   WINDOW: '3b0725dc-97c9-4904-93b9-1499fd4186f0',
   TRAY: '225cde82-7f13-4182-abfa-785997d243af',
   BADGE: '2374edfa-572d-4a3c-a662-9a12242f7528',
+  QUICK_COMPONENT: '7e0a4c52-91d6-4b3f-8c1e-5d2f6a9b3e70',
+  QUICK_EDITOR_COMPONENT: '1f9d3b68-5ac4-4e07-a2b6-c08e7d41f593',
+  QUICK_EDITOR: 'a86e20d7-3b15-4c9a-9f42-6e7bd05c81fa',
+  QUICK_MENU: 'c4b81f6d-2e37-4a95-b0d8-93f1e7a65c24',
 } as const;
 
+/** The entry of EMT in the settings, below which the page of the quick messages is added. */
+export interface SettingsMenuItem {
+  id: string;
+  name: string;
+  collapsable: boolean;
+  collapsed: boolean;
+}
+
+/** Answer the questions and write the quick messages; the backend checks it again. */
 const MANAGERS = {
   moduleID: EMT_PERMISSIONS.MODULE_ID,
   scopeID: EMT_PERMISSIONS.SCOPE_ID,
@@ -35,7 +50,7 @@ const MANAGERS = {
  * called once (after the `initialized` check of the plugin), a second registration would empty the store.
  * Returns true when the chat was registered.
  */
-export function registerChat(config: { Enabled?: boolean } | undefined): boolean {
+export function registerChat(config: { Enabled?: boolean } | undefined, settingsMenuItem: SettingsMenuItem): boolean {
   if (config?.Enabled !== true) {
     return false;
   }
@@ -46,8 +61,8 @@ export function registerChat(config: { Enabled?: boolean } | undefined): boolean
       messageId: MESSAGE_ID.EMT,
       storeKey: CHAT_STORE_KEY,
       windowId: CHAT_ID.WINDOW,
+      quickMessageWindowId: CHAT_ID.QUICK_EDITOR,
       hasAccess: canChat,
-      canManageQuickMessages: () => hasChatPermission(MANAGERS.permissionField),
     });
     getEventBus().emit(CHAT_HOST_EVENTS.EVENT_ADD_MODULE_TRANSLATIONS, { de, en, fr, cz, it, pl });
 
@@ -58,6 +73,22 @@ export function registerChat(config: { Enabled?: boolean } | undefined): boolean
       id: CHAT_ID.WINDOW,
       header: { title: 'CHAT_TITLE' },
     } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
+
+    ConfigStore.addComponent({ id: CHAT_ID.QUICK_COMPONENT, component: QuickMessagePage });
+    ConfigStore.addComponent({ id: CHAT_ID.QUICK_EDITOR_COMPONENT, component: QuickMessageEditor });
+    ConfigStore.addAdaptiveWindow({
+      availableButtons: { back: true, close: true, fullscreen: true },
+      componentId: CHAT_ID.QUICK_EDITOR_COMPONENT,
+      id: CHAT_ID.QUICK_EDITOR,
+      header: { title: 'CHAT_QUICK_EDIT' },
+    } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
+    ConfigStore.addMenuEntry({
+      mainMenuEntry: MainMenuID.Settings,
+      menuItem: settingsMenuItem,
+      subMenuItem: { id: CHAT_ID.QUICK_MENU, name: 'CHAT_QUICK_MESSAGES' },
+      componentId: CHAT_ID.QUICK_COMPONENT,
+      access: MANAGERS,
+    });
 
     enableErrorChat();
     startChatSession();

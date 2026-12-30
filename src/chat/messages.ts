@@ -11,7 +11,7 @@ export interface ChatRequests {
 }
 
 export interface ChatResponses {
-  funcGetChatConversations: { Conversations: ChatConversation[]; HasMore: boolean; TotalUnread: number };
+  funcGetChatConversations: { UserId: string; Conversations: ChatConversation[]; HasMore: boolean; TotalUnread: number };
   funcGetChatMessages: { Topic: ChatTopic; Side: ChatSide; UserId: string; Messages: ChatMessage[]; HasMore: boolean; ReadSeq: number; CanSend: boolean };
   funcSendChatMessage: { Message: ChatMessage; Duplicate: boolean };
   funcMarkChatRead: { TotalUnread: number };

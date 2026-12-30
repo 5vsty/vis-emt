@@ -9,8 +9,8 @@
         <li v-for="entry in state.conversations" :key="entry.Topic.TopicId" class="chat-list__item">
           <button type="button" class="chat-entry" :class="{ 'chat-entry--unread': entry.Unread > 0 }" @click="emit('select', entry.Topic.TopicId)">
             <span class="chat-entry__title" :title="topicTitle(entry.Topic)">{{ topicTitle(entry.Topic) }}</span>
-            <span class="chat-entry__time">{{ entry.LastMessage === null ? '' : formatChatTime(entry.LastMessage.At) }}</span>
-            <span class="chat-entry__last">{{ entry.LastMessage === null ? translate('CHAT_NO_MESSAGES') : `${entry.LastMessage.UserName}: ${entry.LastMessage.Text}` }}</span>
+            <span class="chat-entry__time">{{ formatChatListTime(entry.LastMessage?.At ?? entry.Topic.CreatedAt) }}</span>
+            <span class="chat-entry__last">{{ lastText(entry.LastMessage) }}</span>
             <ChatUnreadBadge class="chat-entry__badge" :count="entry.Unread" />
           </button>
         </li>
@@ -26,7 +26,8 @@ import { FlexButton } from '@fsdev/button';
 import { FlexEmptyState } from '@fsdev/emptystate';
 import { chatState } from '../config';
 import { loadConversations, loadMoreConversations } from '../session';
-import { formatChatTime, reasonKey, topicTitle, useChatTranslate } from '../text';
+import { formatChatListTime, reasonKey, topicTitle, useChatTranslate } from '../text';
+import type { ChatMessage } from '../types';
 import ChatUnreadBadge from './ChatUnreadBadge.vue';
 
 const emit = defineEmits<{ (event: 'select', topicId: string): void }>();
@@ -34,6 +35,13 @@ const emit = defineEmits<{ (event: 'select', topicId: string): void }>();
 const translate = useChatTranslate();
 const state = computed(chatState);
 const busy = ref(false);
+
+function lastText(message: ChatMessage | null): string {
+  if (message === null) {
+    return translate('CHAT_NO_MESSAGES');
+  }
+  return `${message.UserId === state.value.userId ? translate('CHAT_YOU') : message.UserName}: ${message.Text}`;
+}
 
 async function more() {
   busy.value = true;

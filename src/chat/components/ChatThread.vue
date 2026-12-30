@@ -7,7 +7,7 @@
       <div class="chat-thread__scroll-wrap">
         <div ref="scroller" class="chat-thread__scroll" role="log" :aria-label="translate('CHAT_TITLE')" tabindex="0" @scroll="onScroll">
           <FlexButton v-if="hasOlder" class="chat-thread__older" type="Transparent" size="S" :icon="false" :text="translate(loadingOlder ? 'CHAT_LOADING' : 'CHAT_OLDER')" :state="loadingOlder ? 'Disabled' : 'Default'" :handle-click="loadOlder" />
-          <FlexEmptyState v-if="thread.messages.length === 0 && outgoing.length === 0" variant="empty" icon="icon-comment" :title="translate('CHAT_NO_MESSAGES')" :message="translate('CHAT_NO_MESSAGES_HINT')" />
+          <FlexEmptyState v-if="thread.messages.length === 0 && outgoing.length === 0" class="chat-thread__empty" variant="empty" icon="icon-comment" :title="translate('CHAT_NO_MESSAGES')" :message="translate('CHAT_NO_MESSAGES_HINT')" />
           <ChatMessageBubble v-for="message in thread.messages" :key="message.Seq" :text="message.Text" :own="message.UserId === thread.userId" :name="message.UserName" :at="message.At" />
           <ChatMessageBubble
             v-for="message in outgoing"
@@ -183,7 +183,7 @@ watch(
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .chat-thread__scroll-wrap {
@@ -203,6 +203,19 @@ watch(
   overflow-y: auto;
   /* loadOlder keeps the position itself */
   overflow-anchor: none;
+}
+
+/* White like the messages around it, and in the middle of the conversation. Two classes, to win over the styles of FlexEmptyState. */
+.chat-thread .chat-thread__empty {
+  flex: 1 0 auto;
+  gap: 4px;
+  background: var(--background-primary-interface, #ffffff);
+}
+
+.chat-thread .chat-thread__empty :deep(.fses-state__icon) {
+  justify-self: center;
+  margin: 0 auto 4px;
+  text-align: center;
 }
 
 .chat-thread__older {
