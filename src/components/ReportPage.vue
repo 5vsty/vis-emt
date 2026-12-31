@@ -49,15 +49,7 @@
         <template v-else>
           <!-- A workstation without codes: only "Other" is left, this line tells why (FR-A8). -->
           <FlexCallout v-if="!hasRegularCodes" class="emt-report__hint" tone="info" icon="icon-info">{{ translate(workstationScoped ? 'EMT_REPORT_NO_WORKSTATION_CODES' : 'EMT_REPORT_NO_CODES') }}</FlexCallout>
-          <ErrorCodeGrid
-            :codes="codes"
-            :error-by-code="errorByCode"
-            :unread-by-error="unreadByError"
-            :state-labels="stateLabels"
-            :busy-code-id="busyCodeId"
-            :busy-label="busyAction === 'report' ? $translate('EMT_REPORT_SENDING') : ''"
-            @select="onSelect"
-          />
+          <ErrorCodeGrid :codes="codes" :error-by-code="errorByCode" :state-labels="stateLabels" :busy-code-id="busyCodeId" :busy-label="busyAction === 'report' ? $translate('EMT_REPORT_SENDING') : ''" @select="onSelect" />
         </template>
       </template>
     </FlexStack>
@@ -158,7 +150,6 @@ import { FlexLabel } from '@fsdev/label';
 import { FlexModal } from '@fsdev/overlay';
 import { FlexButton } from '@fsdev/button';
 import ErrorChatFloatButton from '@/chat/integration/ErrorChatFloatButton.vue';
-import { useUnreadByError } from '@/chat/integration/errorChat';
 import ErrorCodeGrid from './ErrorCodeGrid.vue';
 import ReportedErrorFacts from './ReportedErrorFacts.vue';
 
@@ -173,7 +164,6 @@ const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: fa
 const translate = useTranslate();
 
 const { userGuideUrl, openUserGuide } = useUserGuide();
-const unreadByError = useUnreadByError();
 
 /** Counts the pushes of the backend about changed errors; the tiles are read again at once when it changes. */
 const { getErrorsVersion } = mapGetters<{ getErrorsVersion: ComputedRef<number> }>(STORE_KEY);

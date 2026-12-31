@@ -23,8 +23,6 @@
             <!-- Feedback 2026-12-16: the tile shows the title and the state only; ticket, time of the report, waiting time and remarks are in the dialog of the tile. -->
           </template>
           <span v-if="busyCodeId === code.ErrorCodeId && busyLabel !== ''" class="emt-tile__top emt-tile__meta">{{ busyLabel }}</span>
-          <!-- Unread chat messages about the error of the tile, in the corner and out of the flow; the tap does what it always does. -->
-          <ChatUnreadBadge class="emt-tile__unread" :count="unreadOf(code)" />
         </button>
       </li>
     </ul>
@@ -34,7 +32,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { FlexTag } from '@fsdev/tag';
-import ChatUnreadBadge from '@/chat/components/ChatUnreadBadge.vue';
 import type { ErrorCodeOption, ErrorSummary } from '@/types';
 import { gridLayout, TILE_STATE_TONE_STATUS, tileState, type TileState } from '@/utils/errorCodeGrid';
 import { statusTone, tileTone, type StatusTone } from '@/utils/statusTone';
@@ -43,8 +40,6 @@ const props = defineProps<{
   codes: ErrorCodeOption[];
   /** The newest own error with a button state per code (Reported, ticket created, in progress). */
   errorByCode: ReadonlyMap<string, ErrorSummary>;
-  /** Unread chat messages per ErrorId (empty without the chat). */
-  unreadByError?: ReadonlyMap<string, number>;
   /** Translated text per tile state (Normal has none). */
   stateLabels: Record<Exclude<TileState, 'Normal'>, string>;
   /** The code that is being sent; all tiles are locked meanwhile so that a double tap sends once. */
@@ -65,12 +60,6 @@ function errorOf(code: ErrorCodeOption): ErrorSummary | undefined {
 
 function stateOf(code: ErrorCodeOption): TileState {
   return tileState(errorOf(code));
-}
-
-/** Only for an error that the tile shows. */
-function unreadOf(code: ErrorCodeOption): number {
-  const error = errorOf(code);
-  return error === undefined || stateOf(code) === 'Normal' ? 0 : (props.unreadByError?.get(error.ErrorId) ?? 0);
 }
 
 /** The translated label of the state of a tile (empty for Normal). */
@@ -211,12 +200,6 @@ function tagToneOf(code: ErrorCodeOption): StatusTone {
   display: flex;
   align-items: center;
   white-space: nowrap;
-}
-
-.emt-tile__unread {
-  position: absolute;
-  top: 8px;
-  right: 8px;
 }
 
 /* The busy text ("Sending …"); only shown on a busy tile, so the quiet grey is measured on the busy surface (4.88:1). Not opacity. */
