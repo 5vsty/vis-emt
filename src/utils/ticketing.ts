@@ -29,12 +29,35 @@ export function canCreateTicket(): boolean {
   return state[TICKETING_STORE]?.capabilities?.Create === true;
 }
 
-/** The text of the ticket: number, title and code, the workstation and the place, who reported it when; then the description of the error. */
+const joined = (separator: string, ...parts: (string | undefined)[]) => parts.filter((part) => part).join(separator);
+
+/** The text of the ticket, for the technician: what is wrong (with the number of the error), where, then the description of the error. The rest is in the error itself (feedback 2026-12-31). */
 export function ticketText(error: Partial<ErrorSummary>, description?: string): string {
-  const head = [error.ErrorNumber, error.CodeTitle, error.ErrorCode].filter((part) => part).join(' · ');
-  const reported = [error.ReporterName, error.ReportedAt ? formatDateTime(error.ReportedAt) : ''].filter((part) => part).join(', ');
-  const workstation = [error.WorkstationCode, error.WorkstationName].filter((part) => part).join(' · ');
-  return [head, workstation, error.LocationPath, reported, description].filter((part) => part).join('\n');
+  const head = joined(' ', error.CodeTitle, error.ErrorNumber && `(${error.ErrorNumber})`);
+  const place = joined(' · ', error.WorkstationName || error.WorkstationCode, error.LocationPath);
+  return joined('\n', head, place, description);
+}
+
+/** The longer text of the tickets created before 2026-12-31. */
+function earlierTicketText(error: Partial<ErrorSummary>, description?: string): string {
+  return joined(
+    '\n',
+    joined(' · ', error.ErrorNumber, error.CodeTitle, error.ErrorCode),
+    joined(' · ', error.WorkstationCode, error.WorkstationName),
+    error.LocationPath,
+    joined(', ', error.ReporterName, error.ReportedAt ? formatDateTime(error.ReportedAt) : ''),
+    description,
+  );
+}
+
+/** What a person added to the text of the ticket: the text without the lines EMT wrote itself; empty when nobody added anything. */
+export function addedTicketText(text: string, error: Partial<ErrorSummary>, description?: string): string {
+  const lines = (value: string) => value.split(/\r?\n/);
+  const own = new Set([...lines(ticketText(error, description)), ...lines(earlierTicketText(error, description))].map((line) => line.trim()));
+  return lines(text)
+    .filter((line) => line.trim() === '' || !own.has(line.trim()))
+    .join('\n')
+    .trim();
 }
 
 /** Opens the pre-filled ticket draft of the ticketing module for an error; the manager chooses the assignee there. */

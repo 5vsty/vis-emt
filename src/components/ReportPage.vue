@@ -74,10 +74,10 @@
       </FlexStack>
     </FlexModal>
 
-    <!-- A tap on a Reported tile shows what is known about the error (feedback 2026-12-16) and asks once before the report is cancelled (the reason is not asked for). -->
+    <!-- A tap on a Reported tile shows what is known about the error (feedback 2026-12-16) and offers to acknowledge it (it is cancelled; the reason is not asked for). -->
     <FlexModal
       as-confirm
-      confirm-variant="error"
+      confirm-variant="primary"
       :open="cancelTarget !== null"
       :title="translate('EMT_CANCEL_REPORT_TITLE')"
       :message="translate('EMT_CANCEL_REPORT_MESSAGE')"
@@ -112,10 +112,10 @@
       </FlexStack>
     </FlexModal>
 
-    <!-- A tap on a tile whose error has a ticket only informs (ticket, waiting time, remarks of the handling side): it cannot be cancelled any more. One button, Close (an empty cancel label hides Cancel). -->
+    <!-- A tap on a tile whose error has a ticket only informs (ticket, assignee, waiting time, remarks of the handling side): it cannot be acknowledged any more. One quiet button, Close (an empty cancel label hides Cancel). -->
     <FlexModal
       as-confirm
-      confirm-variant="primary"
+      confirm-variant="secondary"
       :open="infoTarget !== null"
       :title="translate('EMT_TICKET_INFO_TITLE')"
       :message="translate('EMT_TICKET_INFO_MESSAGE')"

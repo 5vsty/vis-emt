@@ -62,7 +62,7 @@
       -->
       <div v-if="hasActions" class="emt-detail__footer">
         <!-- From the left, the main action first (feedback 2026-12-30). -->
-        <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" :icon="false" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
+        <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" icon-type="icon-floppy-o" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
         <ErrorChatButton v-if="showChat" :error-id="error.ErrorId" />
         <FlexButton v-if="canResolve" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CLOSE_ERROR')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openResolve" />
       </div>

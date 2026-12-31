@@ -42,6 +42,8 @@ export interface IFuncResponseGetErrorDetail extends ResponseBase {
   CodeDescription?: string;
   /** What the handling side wrote into the field "Description" of the ticket of the error; empty without ticket (feedback 2026-12-16). */
   TicketDescription?: string;
+  /** The name of the user the ticket of the error is assigned to; empty without ticket or assignee (feedback 2026-12-31). */
+  TicketAssigneeName?: string;
   Archived?: boolean;
 }
 

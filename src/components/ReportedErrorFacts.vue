@@ -12,9 +12,11 @@
     </FlexDetailPropertyRow>
     <FlexDetailPropertyRow v-if="workstationText !== ''" :label="translate('EMT_COL_WORKSTATION')" :value="workstationText" />
     <FlexDetailPropertyRow v-if="error.TicketNumber" :label="translate('EMT_COL_TICKET')" :value="error.TicketNumber" />
-    <!-- What the technician wrote into the description of the ticket (read from the ticketing module by the backend); only shown when there is a text. -->
-    <FlexDetailPropertyRow v-if="error.TicketNumber && ticketDescription !== ''" :label="translate('EMT_INFO_TICKET_DESCRIPTION')">
-      <template #value><span class="emt-facts__text">{{ ticketDescription }}</span></template>
+    <!-- Who handles the ticket (read from the ticketing module by the backend); a backend without the name gets no row. -->
+    <FlexDetailPropertyRow v-if="error.TicketNumber && ticketAssignee !== undefined" :label="translate('EMT_COL_ASSIGNEE')" :value="ticketAssignee || translate('EMT_UNASSIGNED')" />
+    <!-- What the technician added to the description of the ticket (read from the ticketing module by the backend), without the lines EMT put there; only shown when there is a text. -->
+    <FlexDetailPropertyRow v-if="error.TicketNumber && addedText !== ''" :label="translate('EMT_INFO_TICKET_DESCRIPTION')">
+      <template #value><span class="emt-facts__text">{{ addedText }}</span></template>
     </FlexDetailPropertyRow>
     <FlexDetailPropertyRow :label="translate('EMT_COL_REPORTED_AT')" :value="formatDateTime(error.ReportedAt)" />
     <FlexDetailPropertyRow :label="translate('EMT_INFO_WAITING')" :value="waitingText" />
@@ -38,6 +40,7 @@ import { sendRequest } from '@/utils/requests';
 import { formatDateTime, useTranslate } from '@/utils/format';
 import { elapsedText, reporterRemarks, TILE_STATE_TONE_STATUS, tileState } from '@/utils/errorCodeGrid';
 import { statusTone } from '@/utils/statusTone';
+import { addedTicketText } from '@/utils/ticketing';
 import type { IFuncResponseGetErrorDetail } from '@/messages/backendToFrontend';
 import type { ErrorEvent, ErrorSummary } from '@/types';
 
@@ -53,9 +56,11 @@ const translate = useTranslate();
 const codeDescription = ref('');
 const events = ref<ErrorEvent[]>([]);
 const ticketDescription = ref('');
+const ticketAssignee = ref<string>();
 
 const remarks = computed(() => reporterRemarks(events.value));
 const description = computed(() => codeDescription.value || props.error.Description || '');
+const addedText = computed(() => addedTicketText(ticketDescription.value, props.error, description.value));
 const workstationText = computed(() => [props.error.WorkstationCode, props.error.WorkstationName].filter((part) => part).join(' · '));
 /** The tone of the tag: the same as the tag on a white tile. */
 const stateTone = computed(() => {
@@ -89,7 +94,8 @@ async function load() {
   }
   codeDescription.value = response.CodeDescription ?? '';
   events.value = response.Events ?? [];
-  ticketDescription.value = (response.TicketDescription ?? '').trim();
+  ticketDescription.value = response.TicketDescription ?? '';
+  ticketAssignee.value = response.TicketAssigneeName;
 }
 
 watch(
