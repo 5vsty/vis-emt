@@ -114,7 +114,6 @@ async function more() {
 }
 
 .chat-entry--unread .chat-entry__last {
-  font-weight: 700;
   color: var(--text-body, #343437);
 }
 
