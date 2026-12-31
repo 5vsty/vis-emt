@@ -80,7 +80,7 @@ export function registerChat(config: { Enabled?: boolean } | undefined, settings
       availableButtons: { back: true, close: true, fullscreen: true },
       componentId: CHAT_ID.QUICK_EDITOR_COMPONENT,
       id: CHAT_ID.QUICK_EDITOR,
-      header: { title: 'CHAT_QUICK_EDIT' },
+      header: { title: 'CHAT_QUICK_EDIT_TITLE' },
     } as Parameters<typeof ConfigStore.addAdaptiveWindow>[0]);
     ConfigStore.addMenuEntry({
       mainMenuEntry: MainMenuID.Settings,

@@ -149,7 +149,7 @@ export function openQuickMessageEditor(quickMessageId = '') {
   getEventBus().emit(CHAT_HOST_EVENTS.EVENT_ADAPTIVE_WINDOW, {
     PageType: 'adaptive',
     Id: getChatHost().quickMessageWindowId,
-    Options: { quickMessageId, headerTitle: quickMessageId === '' ? 'CHAT_QUICK_NEW' : 'CHAT_QUICK_EDIT' },
+    Options: { quickMessageId, headerTitle: quickMessageId === '' ? 'CHAT_QUICK_CREATE_TITLE' : 'CHAT_QUICK_EDIT_TITLE' },
     Position: 'right',
     Size: 'small',
   });

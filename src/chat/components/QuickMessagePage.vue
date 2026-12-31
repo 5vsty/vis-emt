@@ -1,7 +1,7 @@
 <template>
   <div ref="root" class="quick-messages">
     <FlexCallout v-if="failure !== ''" tone="error" icon="icon-warning">{{ failure }}</FlexCallout>
-    <FlexCallout v-if="full" tone="info" icon="icon-info">{{ translate('CHAT_VALIDATION_TOO_MANY', { max: CHAT_LIMITS.QUICK_MESSAGES }) }}</FlexCallout>
+    <FlexCallout v-if="full" tone="info" icon="icon-info">{{ translate('CHAT_VALIDATION_TOO_MANY') }}</FlexCallout>
 
     <!-- Loading, empty and failed states are shown by the table itself. -->
     <FlexTable
@@ -30,40 +30,38 @@
     <FlexModal
       as-confirm
       confirm-variant="error"
-      :open="toDelete !== null"
+      :open="confirmDelete.open.value"
       :title="translate('CHAT_QUICK_DELETE_TITLE')"
-      :message="toDelete?.Text ?? ''"
+      :message="confirmDelete.message.value"
       :confirm-label="translate('CHAT_DELETE')"
       :cancel-label="translate('CHAT_CANCEL')"
-      @confirm="confirmDelete"
-      @close="toDelete = null"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { FlexButton } from '@fsdev/button';
 import { FlexCallout } from '@fsdev/callout';
 import { FlexModal } from '@fsdev/overlay';
 import { FlexTable, type FlexTableColumn, type FlexTableRow, type FlexTableRowAction, type FlexTableSort } from '@fsdev/table';
 import { chatState } from '../config';
 import { CHAT_LIMITS } from '../constants';
-import { closeQuickMessageEditor, loadQuickMessages, openQuickMessageEditor } from '../session';
+import { loadQuickMessages, openQuickMessageEditor } from '../session';
 import { reasonKey, useChatTranslate } from '../text';
-import type { QuickMessage } from '../types';
-import { useOnScreen } from '../useOnScreen';
+import { useQuickMessageDelete } from '../useQuickMessageDelete';
 import { useQuickMessageSave } from '../useQuickMessageSave';
 
 /** The page Settings > EMT > Quick messages: the prepared sentences of the chat; they are written in QuickMessageEditor. */
 const translate = useChatTranslate();
 const { failure, save } = useQuickMessageSave();
 const root = ref<HTMLElement | null>(null);
-const { inView } = useOnScreen(root);
+const confirmDelete = useQuickMessageDelete(root, save);
 
 const state = computed(chatState);
 const full = computed(() => state.value.quickMessages.length >= CHAT_LIMITS.QUICK_MESSAGES);
-const toDelete = ref<QuickMessage | null>(null);
 
 const rows = computed<FlexTableRow[]>(() => state.value.quickMessages.map(({ Id, Text }) => ({ Id, Text })));
 const columns = computed<FlexTableColumn[]>(() => [{ key: 'Text', label: translate('CHAT_QUICK_TEXT'), sortable: true }]);
@@ -83,27 +81,11 @@ function onRowAction({ id, row }: { id: string; row: FlexTableRow }) {
   if (id === 'edit') {
     openRow(row);
   } else if (id === 'delete') {
-    toDelete.value = { Id: String(row.Id), Text: String(row.Text) };
-  }
-}
-
-async function confirmDelete() {
-  const id = toDelete.value?.Id;
-  toDelete.value = null;
-  if (id !== undefined && (await save(state.value.quickMessages.filter((entry) => entry.Id !== id)))) {
-    // the deleted sentence may still be open in the editor
-    closeQuickMessageEditor();
+    confirmDelete.ask({ Id: String(row.Id), Text: String(row.Text) });
   }
 }
 
 onMounted(() => void loadQuickMessages());
-
-// the dialog sits in the body and would stay when the WebApplication leaves this page
-watch(inView, (shown) => {
-  if (!shown) {
-    toDelete.value = null;
-  }
-});
 </script>
 
 <style scoped>

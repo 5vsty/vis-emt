@@ -6,7 +6,7 @@
     </div>
     <div class="chat-bubble__text">{{ text }}</div>
     <div v-if="state === 'failed'" class="chat-bubble__failed" role="alert">
-      <span>{{ translate(reasonKey(reason)) }}</span>
+      <span>{{ translate(sendFailureKey(reason)) }}</span>
       <span class="chat-bubble__actions">
         <FlexButton type="Secondary" size="S" :icon="false" :text="translate('CHAT_RETRY')" :handle-click="() => emit('retry')" />
         <FlexButton type="Transparent" size="S" :icon="false" :text="translate('CHAT_DISCARD')" :handle-click="() => emit('discard')" />
@@ -17,7 +17,7 @@
 
 <script setup lang="ts">
 import { FlexButton } from '@fsdev/button';
-import { formatChatTime, reasonKey, useChatTranslate } from '../text';
+import { formatChatTime, sendFailureKey, useChatTranslate } from '../text';
 
 withDefaults(
   defineProps<{

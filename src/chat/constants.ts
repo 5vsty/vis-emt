@@ -1,4 +1,4 @@
-/** The limits of the backend (ChatConstants.Limits); it checks them again. */
+/** The limits of the backend (ChatConstants.Limits); it checks them again. The numbers of the quick messages also stand in the texts CHAT_VALIDATION_TOO_LONG and CHAT_VALIDATION_TOO_MANY. */
 export const CHAT_LIMITS = {
   MESSAGE_LENGTH: 1000,
   QUICK_MESSAGE_LENGTH: 50,

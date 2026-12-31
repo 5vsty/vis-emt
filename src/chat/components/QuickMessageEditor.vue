@@ -1,29 +1,47 @@
 <template>
-  <!-- The title (new / edit) is in the header of the right sheet: headerTitle of the opener. -->
-  <form class="quick-editor" novalidate @submit.prevent="submit">
-    <div class="quick-editor__body">
-      <FlexLabel :for="fieldId" :text="translate('CHAT_QUICK_TEXT')" block />
-      <FlexInput
-        :id="fieldId"
-        type="textarea"
-        :rows="2"
-        :model-value="text"
-        :disabled="busy || !ready"
-        :clearable="false"
-        :invalid="failure !== ''"
-        :aria-describedby="failure !== '' ? `${fieldId}-error` : undefined"
-        :maxlength="CHAT_LIMITS.QUICK_MESSAGE_LENGTH"
-        @update:model-value="typed = String($event ?? '')"
-        @keydown="onKeydown"
-      />
-      <p v-if="failure !== ''" :id="`${fieldId}-error`" class="quick-editor__error" role="alert">{{ failure }}</p>
-    </div>
+  <!-- The title (create / edit) is in the header of the right sheet: headerTitle of the opener. -->
+  <div ref="root" class="quick-editor">
+    <form class="quick-editor__form" novalidate @submit.prevent="submit">
+      <div class="quick-editor__body">
+        <FlexLabel :for="fieldId" :text="translate('CHAT_QUICK_TEXT')" block />
+        <FlexInput
+          :id="fieldId"
+          type="textarea"
+          :rows="2"
+          :model-value="text"
+          :disabled="busy || !ready"
+          :clearable="false"
+          :invalid="failure !== ''"
+          :aria-describedby="`${fieldId}-message`"
+          :maxlength="CHAT_LIMITS.QUICK_MESSAGE_LENGTH"
+          @update:model-value="typed = String($event ?? '')"
+          @keydown="onKeydown"
+        />
+        <!-- An error wins over the note: only one line sits under the field. -->
+        <p v-if="failure !== ''" :id="`${fieldId}-message`" class="quick-editor__message quick-editor__message--error" role="alert">{{ failure }}</p>
+        <p v-else :id="`${fieldId}-message`" class="quick-editor__message">{{ translate('CHAT_VALIDATION_TOO_LONG') }}</p>
+      </div>
 
-    <div class="quick-editor__footer">
-      <FlexButton type="Primary" size="M" icon-type="icon-floppy-o" :text="translate('CHAT_SAVE')" :state="busy || !ready || text.trim() === '' ? 'Disabled' : 'Default'" :handle-click="submit" />
-      <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="translate('CHAT_CANCEL')" :handle-click="close" />
-    </div>
-  </form>
+      <div class="quick-editor__footer">
+        <FlexButton type="Primary" size="M" icon-type="icon-floppy-o" :text="translate(quickMessageId === '' ? 'CHAT_CREATE' : 'CHAT_SAVE')" :state="busy || !ready || text.trim() === '' ? 'Disabled' : 'Default'" :handle-click="submit" />
+        <FlexButton v-if="item !== undefined" type="Secondary" size="M" icon-type="icon-trash" :text="translate('CHAT_DELETE')" :state="busy || !ready ? 'Disabled' : 'Default'" :handle-click="remove" />
+        <FlexButton type="Secondary" size="M" icon-type="icon-cross" :text="translate('CHAT_CANCEL')" :handle-click="close" />
+      </div>
+    </form>
+
+    <!-- Asks once before the sentence is deleted; the cancel button has the focus first. -->
+    <FlexModal
+      as-confirm
+      confirm-variant="error"
+      :open="confirmDelete.open.value"
+      :title="translate('CHAT_QUICK_DELETE_TITLE')"
+      :message="confirmDelete.message.value"
+      :confirm-label="translate('CHAT_DELETE')"
+      :cancel-label="translate('CHAT_CANCEL')"
+      @confirm="confirmDelete.confirm"
+      @close="confirmDelete.cancel"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -32,10 +50,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { FlexButton } from '@fsdev/button';
 import { FlexInput } from '@fsdev/input';
 import { FlexLabel } from '@fsdev/label';
+import { FlexModal } from '@fsdev/overlay';
 import { chatState } from '../config';
 import { CHAT_LIMITS } from '../constants';
 import { closeQuickMessageEditor, loadQuickMessages } from '../session';
 import { useChatTranslate } from '../text';
+import { useQuickMessageDelete } from '../useQuickMessageDelete';
 import { useQuickMessageSave } from '../useQuickMessageSave';
 
 /** An adaptive window, opened from QuickMessagePage; the props are the options of the window. */
@@ -52,6 +72,8 @@ const props = withDefaults(
 
 const translate = useChatTranslate();
 const { busy, failure, save } = useQuickMessageSave();
+const root = ref<HTMLElement | null>(null);
+const confirmDelete = useQuickMessageDelete(root, save);
 const fieldId = `chat-quick-${uuidv4()}`;
 
 const ready = computed(() => chatState().quickState === 'ready');
@@ -83,6 +105,13 @@ async function submit() {
   }
 }
 
+/** Asks with the saved sentence, not with what is being typed. */
+function remove() {
+  if (item.value !== undefined && !busy.value) {
+    confirmDelete.ask(item.value);
+  }
+}
+
 /** As in the chat: Enter saves, Shift+Enter is a new line, the Enter that ends the composition of an input method does neither. */
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -103,7 +132,8 @@ watch(() => props.quickMessageId, reset);
 
 <style scoped>
 /* As the editor of the error codes: the buttons are docked at the bottom of the right sheet. */
-.quick-editor {
+.quick-editor,
+.quick-editor__form {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
@@ -119,10 +149,14 @@ watch(() => props.quickMessageId, reset);
   overflow-y: auto;
 }
 
-.quick-editor__error {
+.quick-editor__message {
   margin: 0;
   font-size: 13.3px;
   line-height: 1.3;
+  color: var(--text-placeholder, #6b6b6b);
+}
+
+.quick-editor__message--error {
   color: var(--error-color, #b40a0f);
 }
 

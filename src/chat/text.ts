@@ -20,6 +20,12 @@ export function reasonKey(reason: string): string {
   return `CHAT_REASON_${KNOWN_REASONS.includes(reason) ? reason : 'Unavailable'}`;
 }
 
+/** The text key of the reason why a message was not sent; without a known reason it only says that it did not work. */
+export function sendFailureKey(reason: string): string {
+  const key = reasonKey(reason);
+  return key === 'CHAT_REASON_Unavailable' ? 'CHAT_SEND_FAILED' : key;
+}
+
 export function topicTitle(topic: ChatTopic): string {
   return [topic.Reference, topic.Title].filter((part) => part !== '').join(' · ');
 }

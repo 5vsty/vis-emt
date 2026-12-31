@@ -1,6 +1,5 @@
 import { ref } from 'vue';
 import { chatCommit, chatState } from './config';
-import { CHAT_LIMITS } from './constants';
 import { sendChatRequest } from './requests';
 import { reasonKey, useChatTranslate } from './text';
 import type { QuickMessage } from './types';
@@ -31,7 +30,7 @@ export function useQuickMessageSave() {
 
     // the backend shares some keys with the application around the chat; the texts are the ones of the chat
     const error = response.ValidationErrors?.find((entry) => entry.Field.endsWith('.Text'));
-    failure.value = error === undefined ? translate(reasonKey(response.Reason)) : translate(error.MessageKey.replace(/^.*_VALIDATION_/, 'CHAT_VALIDATION_'), { max: CHAT_LIMITS.QUICK_MESSAGE_LENGTH });
+    failure.value = error === undefined ? translate(reasonKey(response.Reason)) : translate(error.MessageKey.replace(/^.*_VALIDATION_/, 'CHAT_VALIDATION_'));
     return false;
   }
 
