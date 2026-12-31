@@ -6,7 +6,7 @@
     <FlexToastStack :items="toasts" position="top-end" :close-label="translate('EMT_CLOSE')" @close="onToastClose" />
 
     <!--
-      Header row of the page (design 2026-12-17): on the left the heading "Report an error", on the right how many errors this workstation has reported and
+      Header row of the page (design 2026-12-17): on the left the heading "Report error", on the right how many errors this workstation has reported and
       "Acknowledge all" (feedback 16.12, 1.3). The name of the workstation (FR-A5; the name only) is in the header of the shell (simple layout, see syncShellTitle);
       only when the shell cannot show it does it stay here, after the heading. The row is always there (also while loading) with a fixed height, so the tiles
       stay where they are in every case.
@@ -116,7 +116,7 @@
       <FlexStack gap="s">
         <FlexDetailPropertyRow v-if="workstation !== null" :label="translate('EMT_COL_WORKSTATION')" :value="workstationCodeName" />
         <FlexDetailPropertyRow :label="translate('EMT_ACK_ALL_REPORTED')" :value="String(closableCount)" />
-        <FlexCallout v-if="keptCount > 0" tone="info" icon="icon-info">{{ fillPlaceholders(translate('EMT_ACK_ALL_KEPT'), { kept: String(keptCount) }) }}</FlexCallout>
+        <FlexCallout v-if="keptCount > 0" tone="info" icon="icon-info">{{ countText('EMT_ACK_ALL_KEPT', 'kept', keptCount) }}</FlexCallout>
       </FlexStack>
     </FlexModal>
 
@@ -270,7 +270,11 @@ const reportedCount = computed(() => tileErrors.value.length);
 const ackErrors = computed(() => myErrors.value.filter((error) => gridCodeIds.value.has(error.ErrorCodeId) && isReportedAt(error, filterWorkstationId.value)));
 const closableCount = computed(() => ackErrors.value.filter((error) => error.ButtonState === 'REPORTED').length);
 const keptCount = computed(() => ackErrors.value.filter((error) => error.ButtonState === 'TICKET_CREATED' || error.ButtonState === 'IN_PROGRESS').length);
-const reportedCountText = computed(() => (reportedCount.value === 1 ? translate('EMT_REPORTED_COUNT_ONE') : fillPlaceholders(translate('EMT_REPORTED_COUNT'), { count: String(reportedCount.value) })));
+/** A text with a number: the key with _ONE for exactly one, else the key itself with its placeholder filled. */
+function countText(key: string, placeholder: string, count: number): string {
+  return count === 1 ? translate(`${key}_ONE`) : fillPlaceholders(translate(key), { [placeholder]: String(count) });
+}
+const reportedCountText = computed(() => countText('EMT_REPORTED_COUNT', 'count', reportedCount.value));
 const hasRegularCodes = computed(() => codes.value.some((code) => !code.IsOther));
 const stateLabels = computed<Record<Exclude<TileState, 'Normal'>, string>>(() => ({
   Reported: translate(TILE_STATE_LABEL_KEY.Reported),
@@ -466,9 +470,9 @@ async function confirmAcknowledgeAll() {
     return;
   }
 
-  const closed = fillPlaceholders(translate('EMT_ACK_ALL_DONE'), { closed: String(response.Closed ?? 0) });
+  const closed = countText('EMT_ACK_ALL_DONE', 'closed', response.Closed ?? 0);
   const kept = response.KeptWithTicket ?? 0;
-  showNotice('success', kept > 0 ? `${closed} ${fillPlaceholders(translate('EMT_ACK_ALL_KEPT'), { kept: String(kept) })}` : closed);
+  showNotice('success', kept > 0 ? `${closed} ${countText('EMT_ACK_ALL_KEPT_DONE', 'kept', kept)}` : closed);
 }
 
 watch([shellShowsTitle, pageActive, loadState, workstationText], syncShellTitle, { immediate: true });

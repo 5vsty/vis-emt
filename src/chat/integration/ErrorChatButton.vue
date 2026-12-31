@@ -1,6 +1,6 @@
 <template>
   <span v-if="available" class="emt-chat-button">
-    <FlexButton type="Secondary" size="M" :icon="false" :text="$translate('CHAT_BUTTON')" :handle-click="() => openErrorChat(errorId)" />
+    <FlexButton type="Secondary" size="M" icon-type="icon-comment" :text="$translate('CHAT_BUTTON')" :handle-click="() => openErrorChat(errorId)" />
     <ChatUnreadBadge class="emt-chat-button__badge" :count="unread" />
   </span>
 </template>

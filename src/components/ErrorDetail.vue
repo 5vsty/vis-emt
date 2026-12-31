@@ -61,10 +61,10 @@
         no cancel (cancelling is the reporter's, on the tile).
       -->
       <div v-if="hasActions" class="emt-detail__footer">
-        <ErrorChatButton v-if="showChat" :error-id="error.ErrorId" />
-        <!-- The main action is on the right (UI Kit, FEATURE-2026-009). -->
-        <FlexButton v-if="canResolve" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CLOSE_ERROR')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openResolve" />
+        <!-- From the left, the main action first (feedback 2026-12-30). -->
         <FlexButton v-if="showCreateTicket && canCreateTicket()" type="Primary" size="M" :icon="false" :text="$translate('EMT_CREATE_TICKET')" :handle-click="openTicketDraft" />
+        <ErrorChatButton v-if="showChat" :error-id="error.ErrorId" />
+        <FlexButton v-if="canResolve" type="Secondary" size="M" icon-type="icon-cross" :text="$translate('EMT_CLOSE_ERROR')" :state="busy ? 'Disabled' : 'Default'" :handle-click="openResolve" />
       </div>
     </template>
 
@@ -295,12 +295,12 @@ watch(
   line-height: 1.4;
   color: var(--gray-5c5c5c, #5c5c5c);
 }
-/* Same bar as the error code window: a 1px divider above the buttons (feedback 2026-12-17), 8px between the buttons, on the right. */
+/* Same bar as the error code window: a 1px divider above the buttons (feedback 2026-12-17), 8px between the buttons, from the left (feedback 2026-12-30). */
 .emt-detail__footer {
   flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--outline, #e3e3e3);
