@@ -45,8 +45,36 @@ onMounted(() => void loadQuickMessages());
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  /* hidden, but the row still scrolls: wheel (onWheel), touch, touchpad and keyboard */
-  scrollbar-width: none;
+  /* keeps the scrollbar off the sentences */
+  padding-bottom: 4px;
+}
+
+/* A thin bar to drag, without the border the host gives every scrollbar. No scrollbar-width or scrollbar-color here: Chromium would then ignore these rules. */
+.chat-quick::-webkit-scrollbar {
+  height: 4px;
+  border: none;
+}
+
+.chat-quick::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-quick::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: var(--gray-c4c4c4, #c4c4c4);
+}
+
+.chat-quick::-webkit-scrollbar-thumb:hover,
+.chat-quick::-webkit-scrollbar-thumb:active {
+  background: var(--gray-5c5c5c, #5c5c5c);
+}
+
+/* Firefox */
+@supports not selector(::-webkit-scrollbar) {
+  .chat-quick {
+    scrollbar-width: thin;
+    scrollbar-color: var(--gray-c4c4c4, #c4c4c4) transparent;
+  }
 }
 
 .chat-quick__item {
